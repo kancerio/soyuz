@@ -107,7 +107,7 @@ export default function MessageText({ message, isOwn, myLanguage }: MessageTextP
     setTermsStatus('idle');
     setTerms([]);
     setActiveTerm(null);
-  }, [message.id, message.content]);
+  }, [message.id, message.content, myLanguage]);
 
   // Закрытие карточки термина по клику вне и по Escape
   useEffect(() => {
@@ -136,17 +136,16 @@ export default function MessageText({ message, isOwn, myLanguage }: MessageTextP
       const found = Array.isArray(res.terms) ? res.terms : [];
       setTerms(found);
       setTermsStatus(found.length > 0 ? 'loaded' : 'empty');
-      // Подсветка привязана к оригинальному тексту сообщения
-      if (found.length > 0) setShowOriginal(true);
     } catch {
       setTermsStatus('error');
     }
   };
 
   const displayOriginal = showOriginal || !hasTranslation;
+  const displayedText = displayOriginal ? original : translation?.text || original;
   const segments =
-    termsStatus === 'loaded' && displayOriginal
-      ? buildTermSegments(original, terms)
+    termsStatus === 'loaded'
+      ? buildTermSegments(displayedText, terms)
       : null;
 
   const activeTermData = activeTerm !== null ? terms[activeTerm] : null;
@@ -191,9 +190,7 @@ export default function MessageText({ message, isOwn, myLanguage }: MessageTextP
                 </button>
               ),
             )
-          : displayOriginal
-            ? original
-            : translation?.text}
+          : displayedText}
       </p>
 
       {/* Строка состояния перевода и запуска анализа терминов */}
@@ -245,14 +242,31 @@ export default function MessageText({ message, isOwn, myLanguage }: MessageTextP
           <span className={mutedClass}>Строительные термины не найдены</span>
         )}
         {termsStatus === 'loaded' && (
-          <button
-            type="button"
-            onClick={loadTerms}
-            className={`underline hover:no-underline ${linkClass}`}
-            title="Повторить анализ"
-          >
-            Термины: {terms.length} · обновить
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={loadTerms}
+              className={`underline hover:no-underline ${linkClass}`}
+              title="Повторить анализ"
+            >
+              Термины: {terms.length} · обновить
+            </button>
+            {!displayOriginal && (
+              <span className="flex flex-wrap gap-1">
+                {terms.map((term, index) => (
+                  <button
+                    key={`${term.term}-${index}`}
+                    type="button"
+                    onClick={() => setActiveTerm(activeTerm === index ? null : index)}
+                    className={`underline decoration-dotted underline-offset-2 ${linkClass}`}
+                    aria-haspopup="dialog"
+                  >
+                    {term.term}
+                  </button>
+                ))}
+              </span>
+            )}
+          </>
         )}
         {termsStatus === 'error' && (
           <span className="flex items-center gap-2">

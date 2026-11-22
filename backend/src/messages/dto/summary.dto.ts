@@ -11,6 +11,7 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
+import { SUPPORTED_LANGUAGES } from '../../common/languages';
 
 export class SummaryMessageDto {
   @IsString()
@@ -39,6 +40,6 @@ export class SummaryDto {
   messages: SummaryMessageDto[];
 
   @IsOptional()
-  @IsIn(['ru', 'en', 'de', 'fr', 'es', 'zh', 'ar'])
+  @IsIn([...SUPPORTED_LANGUAGES])
   language = 'ru';
 }

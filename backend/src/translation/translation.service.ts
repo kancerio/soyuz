@@ -433,7 +433,7 @@ export class TranslationService {
   /**
    * Генерация краткого резюме текста через согласованный AI API /summary
    */
-  async generateSummary(text: string): Promise<SummaryResult> {
+  async generateSummary(text: string, language: string = 'ru'): Promise<SummaryResult> {
     const trimmed = text.trim();
     if (!trimmed) {
       return { summary: '', status: 'failed' };
@@ -441,7 +441,7 @@ export class TranslationService {
 
     const result = await this.summarizeMessages(
       [{ sender_id: 'voice', text: trimmed }],
-      'ru',
+      language,
     );
     return { summary: result.summary, status: result.status };
   }

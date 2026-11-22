@@ -46,9 +46,21 @@ AI_BASE_URL=http://127.0.0.1:1234/v1
 AI_MODEL=<id из /v1/models>
 AI_API_KEY=lm-studio
 AI_TIMEOUT_SECONDS=120
+AI_CONTEXT_LENGTH=8192
+AI_AUTO_LOAD_MODEL=true
 AI_REASONING_EFFORT=none
 AI_MAX_TOKENS=512
 ```
+
+При старте `ai-service` (LM Studio с REST API v1, версия 0.4.0 или новее)
+автоматически отправляет запрос на загрузку
+`AI_MODEL` с `AI_CONTEXT_LENGTH` токенами через локальный REST API управления
+моделями. Это позволяет применять настройку по умолчанию без ручной загрузки.
+Установите `AI_AUTO_LOAD_MODEL=false`, если загружаете модель сами, или задайте
+другой размер через `AI_CONTEXT_LENGTH`. При недоступном LM Studio сервис
+запустится, запишет предупреждение и продолжит ждать inference-сервер; для
+ручной загрузки используйте `lms load <ключ-модели> --context-length 8192`.
+Увеличенное окно требует больше памяти и поддерживается не каждой моделью.
 
 Для Qwen3.5 оставьте `AI_REASONING_EFFORT=none`: иначе модель может потратить
 лимит генерации на скрытое рассуждение и не вернуть текст в поле `content`.
@@ -95,7 +107,13 @@ python tools/local_whisper_server.py
 
 ## Запуск полного локального контура
 
-1. Запустите сервер в LM Studio и загрузите `qwen3.5-4b` с контекстом 4096.
+1. Убедитесь, что LM Studio server запущен. При старте `ai-service` модель
+   автоматически загрузится с `AI_CONTEXT_LENGTH=8192`. Чтобы загрузить её
+   вручную, используйте **Context Length** в настройках модели или команду
+   `lms load qwen3.5-4b --context-length 8192` (ключ можно проверить через
+   `lms ls`). Увеличенное окно требует больше памяти и поддерживается не каждой
+   моделью. Поле API `context` допускает до 20 000 символов; это ограничение
+   символов запроса, отдельное от размера окна модели в токенах.
 2. Скопируйте корневой `.env.example` в `.env`; задайте `AI_MOCK_MODE=false`,
    `AI_PROVIDER=lmstudio`, `AI_MODEL=qwen3.5-4b`,
    `STT_PROVIDER=openai_compatible`. Для Compose оставьте URL моделей на

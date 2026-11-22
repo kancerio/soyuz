@@ -805,7 +805,12 @@ export class MessagesService {
       };
     }
 
-    const result = await this.translationService.generateSummary(conversationText);
+    const requester = await this.usersService.findOne(userId);
+    const summaryLanguage = normalizeLanguage(requester?.preferred_language) || 'ru';
+    const result = await this.translationService.generateSummary(
+      conversationText,
+      summaryLanguage,
+    );
 
     return {
       chatId,

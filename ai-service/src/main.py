@@ -5,8 +5,10 @@ import os
 import re
 from time import perf_counter
 from typing import Any, Literal, Optional
+from urllib.parse import urlsplit
 from uuid import uuid4
 
+import httpx
 import uvicorn
 from fastapi import File, Form, FastAPI, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
@@ -26,7 +28,9 @@ from .llm_provider import (
 from .reference_search import search_wikipedia_term
 
 MAX_TEXT_LENGTH = 5_000
-MAX_CONTEXT_LENGTH = 10_000
+# Context is user-provided background, separate from the model's token window.
+# Keep it large enough for technical/construction notes while staying bounded.
+MAX_CONTEXT_LENGTH = 20_000
 MAX_AUDIO_BYTES = int(os.getenv("MAX_AUDIO_BYTES", str(25 * 1024 * 1024)))
 MAX_SUMMARY_MESSAGES = int(os.getenv("MAX_SUMMARY_MESSAGES", "100"))
 SUPPORTED_LANGUAGES = frozenset({
@@ -68,6 +72,52 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.on_event("startup")
+async def configure_lm_studio_context() -> None:
+    """Ask LM Studio to load the selected model with the configured context size."""
+    if mock_mode_enabled() or os.getenv("AI_PROVIDER", "").strip().lower() != "lmstudio":
+        return
+    if not _flag_enabled(os.getenv("AI_AUTO_LOAD_MODEL", "true")):
+        logger.info("lm_studio_auto_load_disabled; load the model with AI_CONTEXT_LENGTH manually")
+        return
+
+    model = os.getenv("AI_MODEL") or os.getenv("DEEPSEEK_MODEL")
+    if not model:
+        logger.warning("lm_studio_model_load_skipped reason=AI_MODEL_not_set")
+        return
+
+    try:
+        context_length = int(os.getenv("AI_CONTEXT_LENGTH", "8192"))
+        if context_length < 1:
+            raise ValueError("AI_CONTEXT_LENGTH must be a positive integer")
+        api_base = os.getenv("AI_BASE_URL", "http://127.0.0.1:1234/v1").rstrip("/")
+        parsed = urlsplit(api_base)
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            raise ValueError("AI_BASE_URL must be an absolute HTTP(S) URL")
+        management_url = f"{parsed.scheme}://{parsed.netloc}/api/v1/models/load"
+        timeout = float(os.getenv("AI_MODEL_LOAD_TIMEOUT_SECONDS", "300"))
+        headers = {}
+        api_key = os.getenv("AI_API_KEY", "lm-studio").strip()
+        if api_key and api_key.lower() != "lm-studio":
+            headers["Authorization"] = f"Bearer {api_key}"
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            response = await client.post(
+                management_url,
+                headers=headers,
+                json={"model": model, "context_length": context_length},
+            )
+            response.raise_for_status()
+        logger.info(
+            "lm_studio_model_load_requested model=%s context_length=%s",
+            model,
+            context_length,
+        )
+    except (httpx.HTTPError, ValueError) as exc:
+        # Keep the API service available if LM Studio is not running yet. The
+        # selected model can still be loaded manually using `lms load`.
+        logger.warning("lm_studio_model_load_failed error=%s", exc)
 
 
 class ServiceUnavailableError(RuntimeError):
