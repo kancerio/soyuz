@@ -53,8 +53,8 @@ def test_construction_terms_real_response_has_source_backed_span_and_ui_language
                 ensure_ascii=False,
             )
 
-    async def search_source(term, source_language, country_code):
-        assert (term, source_language, country_code) == ("армирование", "ru", "RU")
+    async def search_source(term, source_language):
+        assert (term, source_language) == ("армирование", "ru")
         return {
             "title": "Армирование",
             "url": "https://ru.wikipedia.org/wiki/Армирование",

@@ -644,7 +644,7 @@ async def construction_terms(req: ConstructionTermsRequest, request: Request):
 
         try:
             sources = await asyncio.gather(*[
-                search_wikipedia_term(term, req.source_language, req.country_code)
+                search_wikipedia_term(term, req.source_language)
                 for term, _match in extracted
             ])
         except ProviderUnavailableError as exc:
@@ -679,7 +679,9 @@ async def construction_terms(req: ConstructionTermsRequest, request: Request):
                     "content": (
                         "Ты объясняешь строительные термины. Используй только "
                         "приведённые выдержки источников: не добавляй факты, которых "
-                        "в них нет. Кратко переведи объяснение на запрошенный язык. "
+                        "в них нет. Страна отправителя — только контекст; не приписывай "
+                        "источнику нормы или правила страны, если они в выдержке не указаны. "
+                        "Кратко переведи объяснение на запрошенный язык. "
                         "Верни только JSON {definitions: [{term: string, definition: string}]}."
                     ),
                 },

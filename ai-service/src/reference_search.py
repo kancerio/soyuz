@@ -1,10 +1,9 @@
-"""Source lookup for construction terminology using Wikipedia's public REST API."""
+"""Source lookup for construction terminology using Wikimedia's MediaWiki API."""
 
 from __future__ import annotations
 
 import html
 import os
-import re
 from typing import Any
 from urllib.parse import quote
 
@@ -13,13 +12,9 @@ import httpx
 from .llm_provider import LLMProviderError, LLMProviderTimeout, ProviderUnavailableError
 
 
-_TAG_RE = re.compile(r"<[^>]+>")
-
-
 async def search_wikipedia_term(
     term: str,
     source_language: str,
-    country_code: str,
     *,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> dict[str, str] | None:
@@ -33,19 +28,37 @@ async def search_wikipedia_term(
     }:
         raise LLMProviderError("Unsupported Wikipedia source language")
 
-    base_url = os.getenv(
-        "WIKIPEDIA_API_BASE_URL", f"https://{language}.wikipedia.org/w/rest.php/v1"
+    api_url = os.getenv(
+        "WIKIPEDIA_API_BASE_URL", f"https://{language}.wikipedia.org/w/api.php"
     ).rstrip("/")
+    # Wikimedia can reject generic or non-contactable agents. The public
+    # repository URL is the operator contact required by its API policy.
+    user_agent = (
+        "SoyuzMessengerBot/0.3 "
+        "(https://github.com/kancerio/soyuz; construction-term references)"
+    )
     headers = {
         "Accept": "application/json",
-        "User-Agent": "SoyuzMessenger/0.1 (construction term references)",
+        "User-Agent": user_agent,
+        "Api-User-Agent": user_agent,
     }
     try:
         timeout = float(os.getenv("CONSTRUCTION_REFERENCE_TIMEOUT_SECONDS", "8"))
         async with httpx.AsyncClient(timeout=timeout, transport=transport) as client:
             response = await client.get(
-                f"{base_url}/search/page",
-                params={"q": f"{term} {country_code}", "limit": 1},
+                api_url,
+                params={
+                    "action": "query",
+                    "generator": "search",
+                    "gsrsearch": term,
+                    "gsrlimit": 1,
+                    "prop": "extracts",
+                    "exintro": 1,
+                    "explaintext": 1,
+                    "exchars": 1200,
+                    "format": "json",
+                    "formatversion": 2,
+                },
                 headers=headers,
             )
     except httpx.TimeoutException as exc:
@@ -69,7 +82,13 @@ async def search_wikipedia_term(
         )
 
     try:
-        pages: Any = response.json().get("pages", [])
+        payload: Any = response.json()
+        if not isinstance(payload, dict):
+            raise ValueError("Expected an object")
+        if payload.get("error"):
+            raise LLMProviderError("Construction reference search returned an API error")
+        query: Any = payload.get("query", {})
+        pages: Any = query.get("pages", []) if isinstance(query, dict) else []
     except (ValueError, AttributeError) as exc:
         raise LLMProviderError("Construction reference search returned invalid data") from exc
     if not isinstance(pages, list) or not pages:
@@ -79,24 +98,14 @@ async def search_wikipedia_term(
     if not isinstance(page, dict):
         return None
     title = page.get("title")
-    key = page.get("key")
-    description = page.get("description")
-    excerpt = page.get("excerpt")
-    if not isinstance(title, str) or not isinstance(key, str):
+    extract = page.get("extract")
+    if not isinstance(title, str) or not isinstance(extract, str):
         return None
-
-    extract_parts = []
-    if isinstance(description, str) and description.strip():
-        extract_parts.append(description.strip())
-    if isinstance(excerpt, str) and excerpt.strip():
-        plain_excerpt = html.unescape(_TAG_RE.sub("", excerpt)).strip()
-        if plain_excerpt and plain_excerpt not in extract_parts:
-            extract_parts.append(plain_excerpt)
-    extract = "\n".join(extract_parts)[:1200]
+    extract = html.unescape(extract).strip()[:1200]
     if not extract:
         return None
 
-    page_key = quote(key.replace(" ", "_"), safe="()_/-")
+    page_key = quote(title.replace(" ", "_"), safe="()_/-")
     return {
         "title": title.strip(),
         "url": f"https://{language}.wikipedia.org/wiki/{page_key}",
