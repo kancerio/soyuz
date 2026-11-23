@@ -6,8 +6,10 @@ export class RedisService implements OnModuleDestroy {
   private client;
 
   constructor() {
+    const host = process.env.REDIS_HOST ?? 'localhost';
+    const port = process.env.REDIS_PORT ?? '6379';
     this.client = createClient({
-      url: 'redis://localhost:6379',
+      url: `redis://${host}:${port}`,
     });
 
     this.client.connect();

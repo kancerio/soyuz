@@ -99,10 +99,76 @@ jobs:
           DB_DATABASE: soyuz_test
           NODE_OPTIONS: --experimental-vm-modules
 
+  backend-e2e:
+    name: Backend HTTP end-to-end tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: messenger
+          POSTGRES_PASSWORD: e2e-secret
+          POSTGRES_DB: soyuz_e2e_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U messenger -d soyuz_e2e_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+        working-directory: backend
+      - name: Build AI service for E2E mock mode
+        run: docker build -f docker/Dockerfile.ai -t soyuz-ai:e2e .
+      - name: Start AI service in mock mode
+        run: docker run -d --rm --name soyuz-ai-e2e -p 8000:8000 -e AI_MOCK_MODE=true -e AI_PROVIDER=mock -e STT_PROVIDER=mock soyuz-ai:e2e
+      - name: Wait for AI service
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl --fail http://127.0.0.1:8000/; then exit 0; fi
+            sleep 2
+          done
+          docker logs soyuz-ai-e2e
+          exit 1
+      - run: npm run test:e2e -- --runInBand
+        working-directory: backend
+        env:
+          E2E_TESTS: 'true'
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_USERNAME: messenger
+          DB_PASSWORD: e2e-secret
+          DB_DATABASE: soyuz_e2e_test
+          DB_MIGRATIONS_RUN: 'true'
+          REDIS_HOST: 127.0.0.1
+          REDIS_PORT: 6379
+          AI_SERVICE_URL: http://127.0.0.1:8000
+          JWT_SECRET: test-only-e2e-secret
+          NODE_OPTIONS: --experimental-vm-modules
+      - name: Stop AI mock service
+        if: always()
+        run: docker stop soyuz-ai-e2e || true
+
   docker-image:
     name: AI service Docker image
     runs-on: ubuntu-latest
-    needs: [frontend, backend, ai-tests]
+    needs: [frontend, backend, backend-e2e, ai-tests]
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3

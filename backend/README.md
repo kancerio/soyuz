@@ -118,3 +118,9 @@ npm.cmd test -- --runInBand postgres.integration.spec.ts
 The test connection enables TypeORM `dropSchema`, so it erases and recreates
 the selected database schema. Use only a disposable test database. CI provisions
 a dedicated PostgreSQL 15 service and runs this suite separately.
+
+## Backend HTTP E2E checks
+
+The E2E scenarios, service setup, safety checks, and run instructions are in
+[`docs/backend-e2e.md`](../docs/backend-e2e.md). CI runs this suite with
+PostgreSQL and Redis services.
