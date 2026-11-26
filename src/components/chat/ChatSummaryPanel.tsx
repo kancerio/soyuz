@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { apiClient } from '@/lib/apiClient';
+import { useLanguage } from '@/context/LanguageContext';
 import { Message } from '@/types/chat';
 import LoadingState from '@/components/ui/LoadingState';
 
@@ -28,6 +29,21 @@ export default function ChatSummaryPanel({
   const [messagesCount, setMessagesCount] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const { t } = useLanguage();
+  // Счётчик запросов: поздний ответ устаревшего запроса отбрасываем,
+  // чтобы сводка одного чата не показалась в другом
+  const requestRef = useRef(0);
+
+  // Смена чата или языка — сбрасываем результат и гасим летящие запросы
+  useEffect(() => {
+    requestRef.current += 1;
+    setPhase('idle');
+    setSummary('');
+    setDetails([]);
+    setMessagesCount(null);
+    setError(null);
+    setCopied(false);
+  }, [chatId, language]);
 
   const usable = messages.filter((m) => {
     if (m.isDeleted) return false;
@@ -45,12 +61,16 @@ export default function ChatSummaryPanel({
     }));
 
   const run = async () => {
+    const requestId = ++requestRef.current;
     setPhase('loading');
     setError(null);
     setSummary('');
     setMessagesCount(null);
     setDetails([]);
     setCopied(false);
+
+    // Пока ждали ответ, пользователь мог переключить чат/язык — результат не показываем
+    const isCurrent = () => requestRef.current === requestId;
 
     try {
       let resSummary = '';
@@ -68,7 +88,7 @@ export default function ChatSummaryPanel({
         } catch {
           // Фолбэк на summarizeMessages если есть сообщения
           if (!usable.length) {
-            throw new Error('Не удалось сформировать сводку диалога');
+            throw new Error(t('summary_failed'));
           }
         }
       }
@@ -83,36 +103,41 @@ export default function ChatSummaryPanel({
       }
 
       if (!resSummary) {
-        throw new Error('Не удалось сформировать сводку диалога');
+        throw new Error(t('summary_failed'));
       }
+
+      if (!isCurrent()) return;
 
       setSummary(resSummary);
       setMessagesCount(resCount);
 
       const extra: string[] = [];
       if (resDecisions?.length) {
-        extra.push('Ключевые решения:', ...resDecisions.map((d) => `• ${d}`));
+        extra.push(t('summary_key_decisions'), ...resDecisions.map((d) => `• ${d}`));
       }
       if (resParticipants?.length) {
-        extra.push(`Участники: ${resParticipants.join(', ')}`);
+        extra.push(`${t('summary_participants')} ${resParticipants.join(', ')}`);
       }
       setDetails(extra);
       setPhase('done');
     } catch (e: any) {
+      if (!isCurrent()) return;
       setPhase('error');
-      setError(e?.message || 'Ошибка генерации сводки');
+      setError(e?.message || t('summary_error_generic'));
     }
   };
 
   const copy = async () => {
     const text =
-      messagesCount != null ? `${summary}\n\nСообщений в сводке: ${messagesCount}` : summary;
+      messagesCount != null
+        ? `${summary}\n\n${t('summary_messages_count')}: ${messagesCount}`
+        : summary;
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      setError('Не удалось скопировать в буфер');
+      setError(t('summary_copy_failed'));
     }
   };
 
@@ -134,11 +159,11 @@ export default function ChatSummaryPanel({
         <div className="flex items-center gap-2">
           <span className="text-base">⚡</span>
           <span className="text-xs font-bold text-amber-600 dark:text-amber-400">
-            ИИ-сводка беседы
+            {t('summary_title')}
           </span>
           {usable.length > 0 && (
             <span className="text-[11px] text-[#6070a0] dark:text-[#7b8db5]">
-              ({usable.length} доступных сообщ.)
+              ({usable.length} {t('summary_messages_available')})
             </span>
           )}
         </div>
@@ -150,7 +175,7 @@ export default function ChatSummaryPanel({
               onClick={run}
               className="text-xs font-semibold px-3 py-1 rounded-xl bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition-all"
             >
-              Сформировать
+              {t('summary_generate')}
             </button>
           )}
 
@@ -161,14 +186,14 @@ export default function ChatSummaryPanel({
                 onClick={copy}
                 className="text-xs font-medium px-2.5 py-1 rounded-xl border border-amber-300 dark:border-amber-700 bg-white/60 dark:bg-black/20 hover:bg-amber-100 dark:hover:bg-amber-950/50 transition-colors"
               >
-                {copied ? '✓ Скопировано' : 'Копировать'}
+                {copied ? t('summary_copied') : t('summary_copy')}
               </button>
               <button
                 type="button"
                 onClick={run}
                 className="text-xs text-amber-600 dark:text-amber-400 hover:underline"
               >
-                Обновить
+                {t('summary_refresh')}
               </button>
             </>
           )}
@@ -179,7 +204,7 @@ export default function ChatSummaryPanel({
               onClick={run}
               className="text-xs font-semibold px-3 py-1 rounded-xl bg-amber-500 hover:bg-amber-600 text-white shadow-sm transition-all"
             >
-              Повторить
+              {t('summary_retry')}
             </button>
           )}
 
@@ -187,7 +212,7 @@ export default function ChatSummaryPanel({
             type="button"
             onClick={reset}
             className="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-white p-1"
-            title="Закрыть панель"
+            title={t('summary_close')}
           >
             ✕
           </button>
@@ -196,7 +221,7 @@ export default function ChatSummaryPanel({
 
       {phase === 'loading' && (
         <div className="mt-2.5 py-2">
-          <LoadingState text="Искусственный интеллект анализирует переписку..." size="sm" />
+          <LoadingState text={t('summary_loading')} size="sm" />
         </div>
       )}
 
@@ -213,7 +238,7 @@ export default function ChatSummaryPanel({
           </p>
           {messagesCount != null && (
             <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">
-              Сообщений в сводке: {messagesCount}
+              {t('summary_messages_count')}: {messagesCount}
             </p>
           )}
           {details.length > 0 && (

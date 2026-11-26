@@ -25,9 +25,9 @@ export default function RegisterForm() {
       await register(email, username, password, translationLanguage);
     } catch (err: any) {
       if (err.message?.includes('Failed to fetch') || err.message?.includes('fetch')) {
-        setError('Не удалось подключиться к серверу (localhost:3001). Убедитесь, что бэкенд запущен.');
+        setError(t('auth_server_unreachable'));
       } else {
-        setError(err.message || 'Ошибка регистрации. Попробуйте другие данные.');
+        setError(err.message || t('auth_register_error'));
       }
     } finally {
       setLoading(false);

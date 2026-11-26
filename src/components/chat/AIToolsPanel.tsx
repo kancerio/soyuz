@@ -55,7 +55,7 @@ export default function AIToolsPanel({
       setResult(await operation());
     } catch (requestError) {
       setResult(null);
-      setError(requestError instanceof Error ? requestError.message : 'Ошибка ИИ-сервиса');
+      setError(requestError instanceof Error ? requestError.message : t('ai_error_generic'));
     } finally {
       setBusy(null);
     }
@@ -70,7 +70,7 @@ export default function AIToolsPanel({
         targetLanguage,
       );
       return {
-        title: `Перевод последнего сообщения (${targetLanguage.toUpperCase()})`,
+        title: `${t('ai_result_translate_title')} (${targetLanguage.toUpperCase()})`,
         body: response.translatedText,
       };
     });
@@ -81,7 +81,7 @@ export default function AIToolsPanel({
     void run('assist', async () => {
       const response = await apiClient.assistText(latestMessage.content, assistAction);
       return {
-        title: `ИИ-обработка (${assistAction})`,
+        title: `${t('ai_result_assist_title')} (${assistAction})`,
         body: response.resultText,
       };
     });
@@ -96,7 +96,7 @@ export default function AIToolsPanel({
       const response = await apiClient.transcribeAudio(file, user?.language || language);
       onTranscript(response.transcript);
       return {
-        title: 'Распознанный голос (вставлен в черновик)',
+        title: t('ai_result_stt_title'),
         body: response.transcript,
       };
     });
@@ -110,7 +110,7 @@ export default function AIToolsPanel({
     void run('document', async () => {
       const response = await aiClient.analyzeDocument(file);
       return {
-        title: `Анализ документа: ${file.name}`,
+        title: `${t('ai_result_doc_title')}: ${file.name}`,
         body: response.summary,
         details: response.fields
           ? Object.entries(response.fields).map(([k, v]) => `${k}: ${v}`)
@@ -127,7 +127,7 @@ export default function AIToolsPanel({
         <div className="flex items-center gap-2">
           <span className="text-base">🤖</span>
           <span className="text-xs font-bold text-blue-600 dark:text-blue-400">
-            ИИ-панель инструментов
+            {t('ai_panel_title')}
           </span>
         </div>
 
@@ -136,7 +136,7 @@ export default function AIToolsPanel({
             type="button"
             onClick={onClose}
             className="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-white p-1"
-            title="Закрыть панель"
+            title={t('ai_close_panel')}
           >
             ✕
           </button>
@@ -150,7 +150,7 @@ export default function AIToolsPanel({
           disabled={disabled}
           className="text-xs font-medium px-3 py-1.5 rounded-xl bg-white dark:bg-[#1a2248] text-[#1a2038] dark:text-[#c7d4f0] border border-[#dde4f0] dark:border-[#1e2955] hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-900/40 transition-colors disabled:opacity-40"
         >
-          {busy === 'translate' ? 'Перевод…' : '🌐 Перевести последнее'}
+          {busy === 'translate' ? t('ai_translating') : t('ai_translate_last')}
         </button>
 
         <div className="flex items-center gap-1 bg-white dark:bg-[#1a2248] border border-[#dde4f0] dark:border-[#1e2955] rounded-xl px-1 py-0.5">
@@ -160,9 +160,9 @@ export default function AIToolsPanel({
             disabled={disabled}
             className="bg-transparent text-xs text-[#1a2038] dark:text-white px-2 py-1 outline-none cursor-pointer"
           >
-            <option value="shorten">Сократить</option>
-            <option value="formal">Официально</option>
-            <option value="friendly">Дружелюбно</option>
+            <option value="shorten">{t('ai_assist_shorten')}</option>
+            <option value="formal">{t('ai_assist_formal')}</option>
+            <option value="friendly">{t('ai_assist_friendly')}</option>
           </select>
           <button
             type="button"
@@ -170,7 +170,7 @@ export default function AIToolsPanel({
             disabled={disabled}
             className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40 transition-all"
           >
-            {busy === 'assist' ? 'Обработка…' : '✨ Обработать'}
+            {busy === 'assist' ? t('ai_processing') : t('ai_process')}
           </button>
         </div>
 
@@ -180,7 +180,7 @@ export default function AIToolsPanel({
           disabled={busy !== null}
           className="text-xs font-medium px-3 py-1.5 rounded-xl bg-white dark:bg-[#1a2248] text-[#1a2038] dark:text-[#c7d4f0] border border-[#dde4f0] dark:border-[#1e2955] hover:bg-blue-50 hover:text-blue-600 transition-colors disabled:opacity-40"
         >
-          {busy === 'stt' ? 'Распознавание…' : '🎙 Расшифровать аудио'}
+          {busy === 'stt' ? t('ai_stt_busy') : t('ai_stt')}
         </button>
 
         <button
@@ -189,7 +189,7 @@ export default function AIToolsPanel({
           disabled={busy !== null}
           className="text-xs font-medium px-3 py-1.5 rounded-xl bg-white dark:bg-[#1a2248] text-[#1a2038] dark:text-[#c7d4f0] border border-[#dde4f0] dark:border-[#1e2955] hover:bg-blue-50 hover:text-blue-600 transition-colors disabled:opacity-40"
         >
-          {busy === 'document' ? 'Анализ документа…' : '📄 Анализ документа'}
+          {busy === 'document' ? t('ai_doc_busy') : t('ai_doc')}
         </button>
 
         <input
@@ -210,7 +210,7 @@ export default function AIToolsPanel({
 
       {busy && (
         <div className="mt-3">
-          <LoadingState text="ИИ обрабатывает запрос..." size="sm" />
+          <LoadingState text={t('ai_working')} size="sm" />
         </div>
       )}
 
@@ -231,7 +231,7 @@ export default function AIToolsPanel({
               onClick={() => setResult(null)}
               className="text-xs text-gray-400 hover:text-gray-600"
             >
-              Закрыть
+              {t('ai_close')}
             </button>
           </div>
           <p className="text-xs sm:text-sm text-[#1a2038] dark:text-[#e8ecf4] leading-relaxed whitespace-pre-wrap select-text">

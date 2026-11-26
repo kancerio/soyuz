@@ -51,6 +51,18 @@ export default function SettingsForm() {
   // Локальные состояния приватности
   const [showLastSeen, setShowLastSeen] = useState(user?.privacySettings?.showLastSeen ?? true);
   const [showReadReceipts, setShowReadReceipts] = useState(user?.privacySettings?.showReadReceipts ?? true);
+  const [countryError, setCountryError] = useState<string | null>(null);
+
+  // При ошибке PATCH состояние на клиенте не меняется (см. UserContext),
+  // селект остаётся на прежнем значении — показываем сообщение об ошибке
+  const handleChangeCountry = async (code: string) => {
+    setCountryError(null);
+    try {
+      await changeCountry(code);
+    } catch {
+      setCountryError(t('settings_country_error'));
+    }
+  };
 
   const toggleLastSeen = (checked: boolean) => {
     if (!user) return;
@@ -237,7 +249,7 @@ export default function SettingsForm() {
                   {t('settings_language')}
                 </h3>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  Выберите предпочитаемый язык для интерфейса мессенджера
+                  {t('settings_language_choose')}
                 </p>
               </div>
 
@@ -296,25 +308,32 @@ export default function SettingsForm() {
                 <span className="text-sm font-medium text-[#1a2038] dark:text-[#e8ecf4]">
                   {t('settings_phone')}
                 </span>
-                <span className="text-sm text-gray-400">+7 900 123-45-67 ›</span>
+                <span className="text-sm text-gray-400">{t('settings_phone_not_set')}</span>
               </div>
 
-              <div className="flex items-center justify-between py-2 border-b border-gray-100 dark:border-gray-800">
-                <span className="text-sm font-medium text-[#1a2038] dark:text-[#e8ecf4]">
-                  {t('settings_country')}
-                </span>
-                <select
-                  value={(user.country || 'RU').toUpperCase()}
-                  onChange={(e) => changeCountry(e.target.value)}
-                  className="text-sm text-gray-600 dark:text-gray-300 bg-transparent border border-[#dde4f0] dark:border-[#1e2955] rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  aria-label={t('settings_country')}
-                >
-                  {COUNTRY_OPTIONS.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.name} ({c.code})
-                    </option>
-                  ))}
-                </select>
+              <div className="py-2 border-b border-gray-100 dark:border-gray-800">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium text-[#1a2038] dark:text-[#e8ecf4]">
+                    {t('settings_country')}
+                  </span>
+                  <select
+                    value={(user.country || 'RU').toUpperCase()}
+                    onChange={(e) => handleChangeCountry(e.target.value)}
+                    className="text-sm text-gray-600 dark:text-gray-300 bg-transparent border border-[#dde4f0] dark:border-[#1e2955] rounded-lg px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    aria-label={t('settings_country')}
+                  >
+                    {COUNTRY_OPTIONS.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.name} ({c.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {countryError && (
+                  <p role="alert" className="mt-1.5 text-xs text-red-500">
+                    {countryError}
+                  </p>
+                )}
               </div>
 
               {/* Язык интерфейса с рабочим переключателем */}
@@ -357,6 +376,11 @@ export default function SettingsForm() {
                   onChange={toggleReadReceipts}
                 />
               </div>
+
+              {/* Эти настройки живут только в клиентской сессии — серверного поля пока нет */}
+              <p className="pt-1 text-[11px] text-gray-400 dark:text-gray-500">
+                {t('profile_local_note')}
+              </p>
             </Card>
           )}
 

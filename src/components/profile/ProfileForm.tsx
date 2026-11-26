@@ -69,7 +69,7 @@ export default function ProfileForm() {
       setSavedNotice(true);
       setTimeout(() => setSavedNotice(false), 2500);
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : 'Не удалось сохранить язык');
+      setSaveError(error instanceof Error ? error.message : t('profile_save_error'));
     } finally {
       setSaving(false);
     }
@@ -176,6 +176,11 @@ export default function ProfileForm() {
               />
             </div>
 
+            {/* Эти поля живут только в клиентской сессии — серверного API пока нет */}
+            <p className="text-[11px] text-gray-400 dark:text-gray-500">
+              {t('profile_local_note')}
+            </p>
+
             {/* Кнопка "Редактировать профиль" */}
             <div className="pt-4">
               <Button
@@ -246,6 +251,10 @@ export default function ProfileForm() {
               onChange={handleChange}
               placeholder={t('profile_status_placeholder')}
             />
+
+            <p className="text-[11px] text-gray-400 dark:text-gray-500">
+              {t('profile_local_note')}
+            </p>
 
             <div className="flex items-center gap-3 pt-3">
               <Button type="submit" variant="primary" size="md" className="flex-1" isLoading={saving} disabled={saving}>

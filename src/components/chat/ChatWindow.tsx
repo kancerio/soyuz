@@ -25,6 +25,8 @@ interface ChatWindowProps {
   chatId: string;
 }
 
+const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+
 function mergeMessages(prev: Message[], incoming: Message[]): Message[] {
   const map = new Map<number, Message>();
   prev.forEach((m) => map.set(m.id, m));
@@ -67,7 +69,7 @@ function mergeMessages(prev: Message[], incoming: Message[]): Message[] {
 
 export default function ChatWindow({ chatId }: ChatWindowProps) {
   const router = useRouter();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { user } = useUser();
   const { isConnected } = useSocketStatus();
   const [messages, setMessages] = useState<Message[]>([]);
@@ -343,7 +345,7 @@ export default function ChatWindow({ chatId }: ChatWindowProps) {
       } catch (error) {
         if (active) {
           console.error('Failed to load messages:', error);
-          setLoadError('Не удалось загрузить сообщения');
+          setLoadError(t('chat_load_error'));
         }
       } finally {
         if (active) setLoading(false);
@@ -671,6 +673,20 @@ export default function ChatWindow({ chatId }: ChatWindowProps) {
 
   const refreshRoles = () => setMembersModalKey((prev) => prev + 1);
 
+  // Разделители дат из timestamp сообщений и локали интерфейса
+  const formatDayDivider = (d: Date) => {
+    const today = new Date();
+    const yesterday = new Date();
+    yesterday.setDate(today.getDate() - 1);
+    if (dayKey(d) === dayKey(today)) return t('date_today');
+    if (dayKey(d) === dayKey(yesterday)) return t('date_yesterday');
+    return d.toLocaleDateString(language === 'en' ? 'en-US' : 'ru-RU', {
+      day: 'numeric',
+      month: 'long',
+      ...(d.getFullYear() !== today.getFullYear() ? { year: 'numeric' as const } : {}),
+    });
+  };
+
   const handleAssist = async (action: RewriteAction) => {
     const draft = newMessage.trim();
     if (!draft) return;
@@ -730,7 +746,7 @@ export default function ChatWindow({ chatId }: ChatWindowProps) {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-full w-full bg-[#f0f4ff] dark:bg-[#0b1026]">
-        <LoadingState text="Загрузка сообщений…" size="md" />
+        <LoadingState text={t('chat_loading')} size="md" />
       </div>
     );
   }
@@ -915,13 +931,6 @@ export default function ChatWindow({ chatId }: ChatWindowProps) {
         {/* Лента сообщений                                           */}
         {/* ========================================================= */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-          {/* Разделитель даты (по центру) */}
-          <div className="flex justify-center select-none my-2">
-            <span className="px-3.5 py-1 rounded-full text-[11px] font-medium bg-gray-200/60 dark:bg-[#1a2248] text-[#6070a0] dark:text-[#7b8db5] shadow-sm">
-              Сегодня, 15 апреля
-            </span>
-          </div>
-
           {loadError && messages.length === 0 && (
             <div className="text-center py-12 text-sm text-red-500" role="alert">
               {loadError}
@@ -930,18 +939,29 @@ export default function ChatWindow({ chatId }: ChatWindowProps) {
 
           {messages.length === 0 && !loadError && (
             <div className="text-center py-12 text-sm text-[#6070a0] dark:text-[#7b8db5]">
-              В этом чате пока нет сообщений. Напишите первое!
+              {t('chat_empty')}
             </div>
           )}
 
-          {messages.map((msg) => {
+          {messages.map((msg, index) => {
             const isOwn = msg.senderId === user?.id;
             const senderRole = membersMap.get(msg.senderId);
             const isFile = msg.content.startsWith('[Документ]');
+            // Разделитель даты перед первым сообщением нового дня
+            const showDayDivider =
+              index === 0 ||
+              dayKey(messages[index - 1].timestamp) !== dayKey(msg.timestamp);
 
             return (
+              <div key={msg.id} className="contents">
+              {showDayDivider && (
+                <div className="flex justify-center select-none my-2">
+                  <span className="px-3.5 py-1 rounded-full text-[11px] font-medium bg-gray-200/60 dark:bg-[#1a2248] text-[#6070a0] dark:text-[#7b8db5] shadow-sm">
+                    {formatDayDivider(msg.timestamp)}
+                  </span>
+                </div>
+              )}
               <div
-                key={msg.id}
                 className={`flex items-end gap-2 group animate-message-in ${isOwn ? 'justify-end' : 'justify-start'}`}
               >
                 {/* Аватар отправителя (если чужое сообщение) */}
@@ -971,7 +991,7 @@ export default function ChatWindow({ chatId }: ChatWindowProps) {
 
                   {/* Контент: Файл, Голосовое или Текст */}
                   {msg.isDeleted ? (
-                    <p className="italic opacity-60 text-xs">[Сообщение удалено]</p>
+                    <p className="italic opacity-60 text-xs">{t('msg_deleted')}</p>
                   ) : isFile ? (
                     /* Карточка документа */
                     <div className="flex items-center gap-3 p-2 rounded-xl bg-blue-500/10 dark:bg-black/20 border border-white/20">
@@ -982,17 +1002,8 @@ export default function ChatWindow({ chatId }: ChatWindowProps) {
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-xs font-semibold truncate">{msg.content.replace('[Документ] ', '')}</p>
-                        <p className="text-[10px] opacity-70">Файл документа</p>
+                        <p className="text-[10px] opacity-70">{t('doc_file_label')}</p>
                       </div>
-                      <button
-                        type="button"
-                        className="p-2 rounded-lg hover:bg-white/20 transition-colors"
-                        title="Скачать"
-                      >
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                        </svg>
-                      </button>
                     </div>
                   ) : msg.type === 'voice' ? (
                     /* Голосовое сообщение */
@@ -1005,46 +1016,46 @@ export default function ChatWindow({ chatId }: ChatWindowProps) {
 
                       {msg.uploadStatus === 'uploading' && (
                         <div className="flex items-center justify-between text-xs opacity-80 pt-1">
-                          <span className="animate-pulse">Отправка аудио…</span>
+                          <span className="animate-pulse">{t('voice_sending')}</span>
                           <button
                             type="button"
                             onClick={() => handleVoiceCancelUpload(msg.id)}
                             className="underline hover:opacity-100"
                           >
-                            Отмена
+                            {t('voice_cancel')}
                           </button>
                         </div>
                       )}
 
                       {msg.uploadStatus === 'error' && (
                         <div className="flex items-center justify-between text-xs text-red-300 pt-1">
-                          <span>Ошибка отправки</span>
+                          <span>{t('voice_send_failed')}</span>
                           <button
                             type="button"
                             onClick={() => handleVoiceRetry(msg)}
                             className="underline font-medium"
                           >
-                            Повторить
+                            {t('voice_retry')}
                           </button>
                         </div>
                       )}
 
                       {msg.uploadStatus === 'cancelled' && (
                         <div className="flex items-center gap-2 text-xs opacity-80 pt-1">
-                          <span>Отменено</span>
+                          <span>{t('voice_cancelled')}</span>
                           <button
                             type="button"
                             onClick={() => handleVoiceRetry(msg)}
                             className="underline"
                           >
-                            Отправить снова
+                            {t('voice_send_again')}
                           </button>
                           <button
                             type="button"
                             onClick={() => handleVoiceRemoveCancelled(msg.id)}
                             className="underline"
                           >
-                            Удалить
+                            {t('voice_delete')}
                           </button>
                         </div>
                       )}
@@ -1081,6 +1092,7 @@ export default function ChatWindow({ chatId }: ChatWindowProps) {
                     {isOwn && renderStatusTicks(msg.localStatus)}
                   </div>
                 </div>
+              </div>
               </div>
             );
           })}
@@ -1141,7 +1153,7 @@ export default function ChatWindow({ chatId }: ChatWindowProps) {
                   type="text"
                   value={newMessage}
                   onChange={(e) => setNewMessage(e.target.value)}
-                  placeholder="Написать сообщение…"
+                  placeholder={t('chat_input_placeholder')}
                   className="w-full pl-4 pr-10 py-3 text-sm rounded-2xl border border-[#dde4f0] dark:border-[#1e2955] bg-gray-50 dark:bg-[#0f1535] text-[#1a2038] dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors"
                 />
 

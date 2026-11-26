@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { apiClient } from '@/lib/apiClient';
+import { useLanguage } from '@/context/LanguageContext';
 import {
   ConstructionTerm,
   ConstructionTermsStatus,
@@ -100,9 +101,13 @@ export default function MessageText({ message, isOwn, myLanguage }: MessageTextP
   const [terms, setTerms] = useState<ConstructionTerm[]>([]);
   const [activeTerm, setActiveTerm] = useState<number | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const { t } = useLanguage();
+  // Счётчик запросов терминов: поздний ответ от прежнего текста/языка отбрасываем
+  const termsRequestRef = useRef(0);
 
   // Сброс локального состояния при смене сообщения или редактировании текста
   useEffect(() => {
+    termsRequestRef.current += 1;
     setShowOriginal(false);
     setTermsStatus('idle');
     setTerms([]);
@@ -129,22 +134,27 @@ export default function MessageText({ message, isOwn, myLanguage }: MessageTextP
   }, [activeTerm]);
 
   const loadTerms = async () => {
+    const requestId = ++termsRequestRef.current;
     setTermsStatus('loading');
     setActiveTerm(null);
     try {
       const res = await apiClient.getConstructionTerms(message.id);
+      if (termsRequestRef.current !== requestId) return;
       const found = Array.isArray(res.terms) ? res.terms : [];
       setTerms(found);
       setTermsStatus(found.length > 0 ? 'loaded' : 'empty');
     } catch {
+      if (termsRequestRef.current !== requestId) return;
       setTermsStatus('error');
     }
   };
 
   const displayOriginal = showOriginal || !hasTranslation;
   const displayedText = displayOriginal ? original : translation?.text || original;
+  // Backend ищет термины и позиции в исходном тексте — подсвечиваем
+  // только когда показан оригинал, иначе диапазоны не совпадут с переводом
   const segments =
-    termsStatus === 'loaded'
+    termsStatus === 'loaded' && displayOriginal
       ? buildTermSegments(displayedText, terms)
       : null;
 
@@ -204,11 +214,11 @@ export default function MessageText({ message, isOwn, myLanguage }: MessageTextP
         {!sameLanguage && (
           <>
             {isTranslating && (
-              <span className={`${mutedClass} animate-pulse`}>Переводится…</span>
+              <span className={`${mutedClass} animate-pulse`}>{t('msg_translating')}</span>
             )}
             {translationFailed && (
               <span className={isOwn ? 'text-red-200' : 'text-red-500'}>
-                Перевод недоступен
+                {t('msg_translation_unavailable')}
               </span>
             )}
             {hasTranslation && (
@@ -218,69 +228,61 @@ export default function MessageText({ message, isOwn, myLanguage }: MessageTextP
                 className={`underline hover:no-underline ${linkClass}`}
               >
                 {showOriginal
-                  ? `Показать перевод (${myLanguage.toUpperCase()})`
-                  : 'Показать оригинал'}
+                  ? `${t('msg_show_translation')} (${myLanguage.toUpperCase()})`
+                  : t('msg_show_original')}
               </button>
             )}
           </>
         )}
 
-        {termsStatus === 'idle' && (
-          <button
-            type="button"
-            onClick={loadTerms}
-            className={`flex items-center gap-1 underline hover:no-underline ${linkClass}`}
-            title="Найти строительные термины в сообщении"
-          >
-            <span aria-hidden>🏗</span> Термины
-          </button>
-        )}
-        {termsStatus === 'loading' && (
-          <span className={`${mutedClass} animate-pulse`}>Поиск терминов…</span>
-        )}
-        {termsStatus === 'empty' && (
-          <span className={mutedClass}>Строительные термины не найдены</span>
-        )}
-        {termsStatus === 'loaded' && (
+        {/* Термины ищутся в оригинале — на переводе предлагаем переключиться на него */}
+        {!displayOriginal ? (
+          <span className={mutedClass}>
+            {t('terms_original_only')}
+          </span>
+        ) : (
           <>
-            <button
-              type="button"
-              onClick={loadTerms}
-              className={`underline hover:no-underline ${linkClass}`}
-              title="Повторить анализ"
-            >
-              Термины: {terms.length} · обновить
-            </button>
-            {!displayOriginal && (
-              <span className="flex flex-wrap gap-1">
-                {terms.map((term, index) => (
-                  <button
-                    key={`${term.term}-${index}`}
-                    type="button"
-                    onClick={() => setActiveTerm(activeTerm === index ? null : index)}
-                    className={`underline decoration-dotted underline-offset-2 ${linkClass}`}
-                    aria-haspopup="dialog"
-                  >
-                    {term.term}
-                  </button>
-                ))}
+            {termsStatus === 'idle' && (
+              <button
+                type="button"
+                onClick={loadTerms}
+                className={`flex items-center gap-1 underline hover:no-underline ${linkClass}`}
+                title={t('terms_title_search')}
+              >
+                <span aria-hidden>🏗</span> {t('terms_button')}
+              </button>
+            )}
+            {termsStatus === 'loading' && (
+              <span className={`${mutedClass} animate-pulse`}>{t('terms_searching')}</span>
+            )}
+            {termsStatus === 'empty' && (
+              <span className={mutedClass}>{t('terms_not_found')}</span>
+            )}
+            {termsStatus === 'loaded' && (
+              <button
+                type="button"
+                onClick={loadTerms}
+                className={`underline hover:no-underline ${linkClass}`}
+                title={t('terms_title_retry')}
+              >
+                {t('terms_button')}: {terms.length} · {t('terms_refresh')}
+              </button>
+            )}
+            {termsStatus === 'error' && (
+              <span className="flex items-center gap-2">
+                <span className={isOwn ? 'text-red-200' : 'text-red-500'}>
+                  {t('terms_failed')}
+                </span>
+                <button
+                  type="button"
+                  onClick={loadTerms}
+                  className={`underline hover:no-underline ${linkClass}`}
+                >
+                  {t('voice_retry')}
+                </button>
               </span>
             )}
           </>
-        )}
-        {termsStatus === 'error' && (
-          <span className="flex items-center gap-2">
-            <span className={isOwn ? 'text-red-200' : 'text-red-500'}>
-              Анализ не удался
-            </span>
-            <button
-              type="button"
-              onClick={loadTerms}
-              className={`underline hover:no-underline ${linkClass}`}
-            >
-              Повторить
-            </button>
-          </span>
         )}
       </div>
 
@@ -288,7 +290,7 @@ export default function MessageText({ message, isOwn, myLanguage }: MessageTextP
       {activeTermData && (
         <div
           role="dialog"
-          aria-label={`Термин: ${activeTermData.term}`}
+          aria-label={`${t('terms_button')}: ${activeTermData.term}`}
           dir="auto"
           className="absolute z-30 start-0 mt-2 w-64 max-w-[80vw] rounded-2xl border border-[#dde4f0] dark:border-[#1e2955] bg-white dark:bg-[#151b45] shadow-xl p-3.5 text-start"
         >
@@ -300,7 +302,7 @@ export default function MessageText({ message, isOwn, myLanguage }: MessageTextP
               type="button"
               onClick={() => setActiveTerm(null)}
               className="text-gray-400 hover:text-gray-600 dark:hover:text-white shrink-0"
-              aria-label="Закрыть карточку"
+              aria-label={t('terms_close_card')}
             >
               ✕
             </button>
@@ -318,7 +320,7 @@ export default function MessageText({ message, isOwn, myLanguage }: MessageTextP
               {activeTermData.country_code}
             </span>
             <span className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-[#1a2248] text-gray-500 dark:text-[#9babc6]">
-              Источник: Wikipedia
+              {t('terms_source_wikipedia')}
             </span>
           </div>
 
@@ -328,7 +330,7 @@ export default function MessageText({ message, isOwn, myLanguage }: MessageTextP
             rel="noopener noreferrer"
             className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
           >
-            Подробнее
+            {t('terms_more')}
             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
             </svg>

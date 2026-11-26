@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useLanguage } from '@/context/LanguageContext';
 import type { SummaryStatus } from '@/types/chat';
 
 interface VoiceSummaryProps {
@@ -16,6 +17,7 @@ export default function VoiceSummary({
   isOwn = false,
 }: VoiceSummaryProps) {
   const [expanded, setExpanded] = useState(true);
+  const { t } = useLanguage();
 
   if (status === 'not_needed') {
     return null;
@@ -29,7 +31,7 @@ export default function VoiceSummary({
         }`}
       >
         <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-        <span>Генерация краткого содержания (AI)…</span>
+        <span>{t('voice_summary_processing')}</span>
       </div>
     );
   }
@@ -41,7 +43,7 @@ export default function VoiceSummary({
           isOwn ? 'bg-red-500/20 text-red-200' : 'bg-red-50 dark:bg-red-950/40 text-red-500'
         }`}
       >
-        Не удалось составить сводку
+        {t('voice_summary_failed')}
       </div>
     );
   }
@@ -63,10 +65,10 @@ export default function VoiceSummary({
       >
         <div className="flex items-center gap-1.5 font-semibold text-amber-500 dark:text-amber-400">
           <span>⚡</span>
-          <span className="text-[11px]">Кратко (AI Summary)</span>
+          <span className="text-[11px]">{t('voice_summary_title')}</span>
         </div>
         <span className="text-[10px] opacity-70">
-          {expanded ? 'Скрыть ▲' : 'Показать ▼'}
+          {expanded ? `${t('hide')} ▲` : `${t('show')} ▼`}
         </span>
       </button>
 

@@ -109,13 +109,11 @@ export const UserProvider = ({ children }: { children: React.ReactNode }) => {
     });
   };
 
+  // Локальное состояние меняем только после успешного PATCH —
+  // иначе страна в UI разойдётся со страной на сервере (поиск терминов)
   const changeCountry = async (country: string) => {
     const normalized = country.toUpperCase();
-    try {
-      await apiClient.updateCountry(normalized);
-    } catch (e) {
-      console.warn('Backend updateCountry skipped:', e);
-    }
+    await apiClient.updateCountry(normalized);
     if (user) {
       const updated = { ...user, country: normalized };
       setUser(updated);

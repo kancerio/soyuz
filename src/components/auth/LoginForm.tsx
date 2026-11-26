@@ -24,9 +24,9 @@ export default function LoginForm() {
       await login(email, password);
     } catch (err: any) {
       if (err.message?.includes('Failed to fetch') || err.message?.includes('fetch')) {
-        setError('Не удалось подключиться к серверу (localhost:3001). Убедитесь, что бэкенд запущен.');
+        setError(t('auth_server_unreachable'));
       } else {
-        setError(err.message || 'Ошибка входа. Проверьте введённые данные.');
+        setError(err.message || t('auth_login_error'));
       }
     } finally {
       setLoading(false);
