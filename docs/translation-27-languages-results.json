@@ -1,0 +1,218 @@
+[
+  {
+    "code": "ru",
+    "ok": true,
+    "mock": false,
+    "result": "Не начинайте бетонирование до проверки армирования.",
+    "correlation_id": "d4dddd5c-d323-4f06-93b5-fc32650f7644",
+    "error": null
+  },
+  {
+    "code": "en",
+    "ok": true,
+    "mock": false,
+    "result": "Do not start concreting until reinforcement is checked.",
+    "correlation_id": "64055d56-1669-4c90-9187-83382b194306",
+    "error": null
+  },
+  {
+    "code": "de",
+    "ok": true,
+    "mock": false,
+    "result": "Betonieren Sie erst nach Überprüfung der Bewehrung nicht.",
+    "correlation_id": "465159ee-bc8b-4490-b0a3-77c6e01c028e",
+    "error": null
+  },
+  {
+    "code": "fr",
+    "ok": true,
+    "mock": false,
+    "result": "Ne commencez pas le bétonnage avant la vérification de l'armature.",
+    "correlation_id": "a1d72c31-226c-4f03-9b41-7f13836ebc83",
+    "error": null
+  },
+  {
+    "code": "es",
+    "ok": true,
+    "mock": false,
+    "result": "No inicie el hormigonamiento hasta verificar la armadura.",
+    "correlation_id": "5f3440db-bea2-4ffc-b18a-ace3ea798198",
+    "error": null
+  },
+  {
+    "code": "zh",
+    "ok": true,
+    "mock": false,
+    "result": "在检查钢筋之前，不得开始浇筑混凝土。",
+    "correlation_id": "1f48aadf-cef1-475c-b07d-ec4357c8eefa",
+    "error": null
+  },
+  {
+    "code": "ar",
+    "ok": true,
+    "mock": false,
+    "result": "لا تبدأ صب الخرسانة إلا بعد فحص التسليح.",
+    "correlation_id": "806e4af2-6460-427b-b6a4-0f3eb8ea7ef9",
+    "error": null
+  },
+  {
+    "code": "pt",
+    "ok": true,
+    "mock": false,
+    "result": "Não comece o concretagem antes da verificação do armado.",
+    "correlation_id": "3b6ac04a-a19b-40a7-879f-6b5b18fa6eba",
+    "error": null
+  },
+  {
+    "code": "it",
+    "ok": true,
+    "mock": false,
+    "result": "Non iniziare il calcestruzzo prima della verifica dell'armatura.",
+    "correlation_id": "7d7ddd9e-2c42-46bb-acbb-f4183bf0098d",
+    "error": null
+  },
+  {
+    "code": "nl",
+    "ok": true,
+    "mock": false,
+    "result": "Begin de betonering niet voordat het bevestigingswerk is gecontroleerd.",
+    "correlation_id": "e9427fb2-66f3-4b58-99fb-0367632aac2a",
+    "error": null
+  },
+  {
+    "code": "pl",
+    "ok": true,
+    "mock": false,
+    "result": "Nie zaczynaj betoniowania przed sprawdzeniem zbrojenia.",
+    "correlation_id": "0c535963-deb1-4931-aaa4-2bc5ed06175f",
+    "error": null
+  },
+  {
+    "code": "uk",
+    "ok": true,
+    "mock": false,
+    "result": "Бетонування не починати до перевірки армування.",
+    "correlation_id": "6acb4595-3694-45cb-ab18-9539f5f0f6f8",
+    "error": null
+  },
+  {
+    "code": "tr",
+    "ok": true,
+    "mock": false,
+    "result": "Çelik donatı kontrolünden önce beton dökümüne başlamayın.",
+    "correlation_id": "1f3c2772-423f-4621-a273-1d6e78f7f788",
+    "error": null
+  },
+  {
+    "code": "ja",
+    "ok": true,
+    "mock": false,
+    "result": "配筋を確認する前にコンクリート打設を開始しないでください。",
+    "correlation_id": "cca66430-a9a0-476a-ae85-fc7c797bab34",
+    "error": null
+  },
+  {
+    "code": "ko",
+    "ok": true,
+    "mock": false,
+    "result": "강화재 검사를 완료하기 전에 콘크리트 타설을 시작하지 마십시오.",
+    "correlation_id": "ee3bbfe9-2748-449d-b995-ad66423d6fdc",
+    "error": null
+  },
+  {
+    "code": "hi",
+    "ok": true,
+    "mock": false,
+    "result": "अर्मीरिंग की जांच करने के बाद सीमेंटिंग शुरू न करें।",
+    "correlation_id": "5d8d430c-504b-4d51-9331-ef2dbe128bce",
+    "error": null
+  },
+  {
+    "code": "fa",
+    "ok": true,
+    "mock": false,
+    "result": "تا قبل بررسی آرماتور، بتن‌ریزی را شروع نکنید.",
+    "correlation_id": "00a85bf4-1e3a-47d2-9c72-ae135e10d227",
+    "error": null
+  },
+  {
+    "code": "sv",
+    "ok": true,
+    "mock": false,
+    "result": "Börja inte att betona förrän armeringen har kontrollerats.",
+    "correlation_id": "44950384-a43f-47ff-9fe5-ba61ecdf7571",
+    "error": null
+  },
+  {
+    "code": "da",
+    "ok": true,
+    "mock": false,
+    "result": "Onbegyndt betonering før stålbelægning er blevet tjekket.",
+    "correlation_id": "252c98e1-6194-4d75-8272-ef8a0816d00a",
+    "error": null
+  },
+  {
+    "code": "no",
+    "ok": true,
+    "mock": false,
+    "result": "Begynn ikke betongering før stivelsen er sjekket.",
+    "correlation_id": "77e1f71c-3a91-47c9-a9f4-93316b5a6194",
+    "error": null
+  },
+  {
+    "code": "fi",
+    "ok": true,
+    "mock": false,
+    "result": "Älä aloita betonointia ennen rujuun tarkistusta.",
+    "correlation_id": "a75578ff-5c19-4150-9937-6101a9949ecf",
+    "error": null
+  },
+  {
+    "code": "cs",
+    "ok": true,
+    "mock": false,
+    "result": "Nezačínajte betónovanie skúškou armády.",
+    "correlation_id": "ad1e6ba7-58f7-4557-8894-2e09491f4f2f",
+    "error": null
+  },
+  {
+    "code": "el",
+    "ok": true,
+    "mock": false,
+    "result": "Μην ξεκινήσετε τον σκυροδέτηση πριν την έλεγχον της αρμοίωσης.",
+    "correlation_id": "11d555c0-2097-411c-950b-e78950c8cf21",
+    "error": null
+  },
+  {
+    "code": "he",
+    "ok": true,
+    "mock": false,
+    "result": "לא להתחיל את עיבוב הbeton לפני בדיקת חיזוק.",
+    "correlation_id": "5fa2866e-dd4e-404a-a292-48f6bcbd79da",
+    "error": null
+  },
+  {
+    "code": "id",
+    "ok": true,
+    "mock": false,
+    "result": "Jangan mulai pengecoran beton sebelum memeriksa tulangan besi.",
+    "correlation_id": "c1935314-a936-49f3-bac6-12f12d23bc42",
+    "error": null
+  },
+  {
+    "code": "vi",
+    "ok": true,
+    "mock": false,
+    "result": "Đừng bắt đầu đổ bê tông cho đến khi kiểm tra cốt thép.",
+    "correlation_id": "8867522e-76ff-4779-90df-a9345f6a7678",
+    "error": null
+  },
+  {
+    "code": "th",
+    "ok": true,
+    "mock": false,
+    "result": "อย่าเริ่มการเทคอนกรีตก่อนตรวจสอบโครงเหล็กเสริม",
+    "correlation_id": "d8946207-043a-47ae-aa3e-34cd201e385a",
+    "error": null
+  }
+]

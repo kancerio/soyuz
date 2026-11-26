@@ -59,6 +59,10 @@ def test_translate_accepts_an_additional_supported_language(monkeypatch):
     assert response.json()["source_lang"] == "pt"
 
 
+def test_language_names_match_the_full_supported_language_contract():
+    assert set(main._LANGUAGE_NAMES) == main.SUPPORTED_LANGUAGES
+
+
 def test_translate_uses_configured_lm_studio(monkeypatch):
     class FakeClient:
         async def complete(self, messages, **kwargs):

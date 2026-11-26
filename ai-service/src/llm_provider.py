@@ -24,8 +24,8 @@ class SpeechProviderTimeout(LLMProviderError):
     """The configured speech service did not respond before its deadline."""
 
 
-class LMStudioClient:
-    """Call LM Studio's OpenAI-compatible chat-completions endpoint."""
+class OpenAICompatibleClient:
+    """Call an OpenAI-compatible chat-completions endpoint."""
 
     def __init__(
         self,
@@ -109,18 +109,18 @@ class LMStudioClient:
                             headers=headers,
                         )
         except httpx.TimeoutException as exc:
-            raise LLMProviderTimeout("LM Studio request timed out") from exc
+            raise LLMProviderTimeout("Model provider request timed out") from exc
         except httpx.ConnectError as exc:
-            raise ProviderUnavailableError("LM Studio is unavailable") from exc
+            raise ProviderUnavailableError("Model provider is unavailable") from exc
         except httpx.HTTPError as exc:
-            raise LLMProviderError(f"LM Studio request failed: {exc}") from exc
+            raise LLMProviderError(f"Model provider request failed: {exc}") from exc
 
         if response.status_code == 503:
-            raise ProviderUnavailableError("LM Studio returned HTTP 503")
+            raise ProviderUnavailableError("Model provider returned HTTP 503")
         if response.status_code == 504:
-            raise LLMProviderTimeout("LM Studio request timed out")
+            raise LLMProviderTimeout("Model provider request timed out")
         if response.is_error:
-            raise LLMProviderError(f"LM Studio returned HTTP {response.status_code}")
+            raise LLMProviderError(f"Model provider returned HTTP {response.status_code}")
 
         try:
             payload = response.json()
@@ -204,13 +204,13 @@ class OpenAICompatibleSTTClient:
         return transcript.strip()
 
 
-def lm_studio_from_env() -> LMStudioClient:
-    """Build a client from environment variables without loading secrets from logs."""
+def openai_compatible_from_env() -> OpenAICompatibleClient:
+    """Build a client for a local or hosted OpenAI-compatible endpoint."""
 
     model = os.getenv("AI_MODEL") or os.getenv("DEEPSEEK_MODEL")
     if not model:
-        raise LLMProviderError("AI_MODEL is required when AI_PROVIDER=lmstudio")
-    return LMStudioClient(
+        raise LLMProviderError("AI_MODEL is required for the OpenAI-compatible provider")
+    return OpenAICompatibleClient(
         base_url=os.getenv("AI_BASE_URL", "http://127.0.0.1:1234/v1"),
         model=model,
         api_key=os.getenv("AI_API_KEY", "lm-studio"),
@@ -218,3 +218,12 @@ def lm_studio_from_env() -> LMStudioClient:
         reasoning_effort=(os.getenv("AI_REASONING_EFFORT", "none").strip() or None),
         max_tokens=int(os.getenv("AI_MAX_TOKENS", "512")),
     )
+
+
+# Backwards-compatible names retained for existing callers and tests.
+LMStudioClient = OpenAICompatibleClient
+
+
+def lm_studio_from_env() -> OpenAICompatibleClient:
+    """Build the OpenAI-compatible client using the legacy LM Studio helper."""
+    return openai_compatible_from_env()

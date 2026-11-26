@@ -23,7 +23,7 @@ from .llm_provider import (
     OpenAICompatibleSTTClient,
     ProviderUnavailableError,
     SpeechProviderTimeout,
-    lm_studio_from_env,
+    openai_compatible_from_env,
 )
 from .reference_search import search_wikipedia_term
 
@@ -76,7 +76,7 @@ app.add_middleware(
 
 @app.on_event("startup")
 async def configure_lm_studio_context() -> None:
-    """Ask LM Studio to load the selected model with the configured context size."""
+    """Set model context only for a locally managed LM Studio server."""
     if mock_mode_enabled() or os.getenv("AI_PROVIDER", "").strip().lower() != "lmstudio":
         return
     if not _flag_enabled(os.getenv("AI_AUTO_LOAD_MODEL", "true")):
@@ -395,9 +395,9 @@ def get_llm_client():
     if mock_mode_enabled():
         return None
     provider = os.getenv("AI_PROVIDER", "").strip().lower()
-    if provider == "lmstudio":
+    if provider in {"lmstudio", "openai_compatible"}:
         try:
-            return lm_studio_from_env()
+            return openai_compatible_from_env()
         except LLMProviderError as exc:
             raise ServiceUnavailableError(str(exc)) from exc
     raise ServiceUnavailableError(
@@ -544,6 +544,26 @@ _LANGUAGE_NAMES = {
     "es": "Spanish",
     "zh": "Chinese",
     "ar": "Arabic",
+    "pt": "Portuguese",
+    "it": "Italian",
+    "nl": "Dutch",
+    "pl": "Polish",
+    "uk": "Ukrainian",
+    "tr": "Turkish",
+    "ja": "Japanese",
+    "ko": "Korean",
+    "hi": "Hindi",
+    "fa": "Persian",
+    "sv": "Swedish",
+    "da": "Danish",
+    "no": "Norwegian",
+    "fi": "Finnish",
+    "cs": "Czech",
+    "el": "Greek",
+    "he": "Hebrew",
+    "id": "Indonesian",
+    "vi": "Vietnamese",
+    "th": "Thai",
 }
 
 
@@ -704,7 +724,13 @@ async def construction_terms(req: ConstructionTermsRequest, request: Request):
             ) from exc
         sourced_terms: list[dict[str, str]] = []
         for (term, _match), source in zip(extracted, sources):
-            if source:
+            # A fuzzy Wikipedia search may return a related page that never
+            # mentions the requested term. Do not attach a definition to a
+            # source that cannot be textually checked against the term.
+            searchable_source_text = (
+                f"{source['title']}\n{source['extract']}" if source else ""
+            )
+            if source and term.casefold() in searchable_source_text.casefold():
                 sourced_terms.append({"term": term, **source})
         if not sourced_terms:
             return ConstructionTermsResponse(
@@ -837,12 +863,25 @@ async def translate(req: TranslateRequest, request: Request):
                 [
                     {
                         "role": "system",
-                        "content": "Ты переводчик. Верни только перевод без пояснений.",
+                        "content": (
+                            "Ты переводчик сообщений для строительной площадки. "
+                            f"Переводи с языка {_LANGUAGE_NAMES[req.source_lang]} "
+                            f"на язык {_LANGUAGE_NAMES[req.target_lang]}. Точно сохраняй "
+                            "смысл, отрицания, условия, числа, единицы измерения и "
+                            "строительные термины. Не подменяй материалы или операции "
+                            "(например, арматуру опалубкой), ничего не добавляй и не "
+                            "опускай. Если исходный и целевой языки совпадают, верни "
+                            "исходный текст без изменений. Ответь только переводом, "
+                            "без пояснений."
+                        ),
                     },
                     {
                         "role": "user",
                         "content": (
-                            f"Переведи с {req.source_lang} на {req.target_lang}:\n{req.text}"
+                            f"Исходный язык: {_LANGUAGE_NAMES[req.source_lang]} "
+                            f"({req.source_lang}). Целевой язык: "
+                            f"{_LANGUAGE_NAMES[req.target_lang]} ({req.target_lang}).\n"
+                            f"Текст:\n{req.text}"
                         ),
                     },
                 ]
