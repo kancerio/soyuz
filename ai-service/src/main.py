@@ -992,18 +992,27 @@ async def assist(req: AssistRequest, request: Request):
 
 
 def _unique_strings(values: object, field: str) -> list[str]:
+    """Приводит список строк из ответа модели к чистому виду.
+
+    Локальные модели нередко возвращают participants/decisions не идеальным
+    списком строк (одиночная строка, числа, объекты вида {"id": ...}) —
+    нормализуем и пропускаем мусор вместо отказа всего запроса.
+    """
+    del field  # имя поля больше не нужно: невалидные значения пропускаем
     if values is None:
         return []
-    if not isinstance(values, list) or any(
-        not isinstance(value, str) or not value.strip() for value in values
-    ):
-        raise LLMProviderError(
-            f"LM Studio returned an invalid structured summary ({field})"
-        )
+    if isinstance(values, str):
+        values = [values]
+    if not isinstance(values, list):
+        return []
     result: list[str] = []
     for value in values:
+        if isinstance(value, dict):
+            value = value.get("name") or value.get("id") or value.get("user") or ""
+        if not isinstance(value, str):
+            value = str(value)
         value = value.strip()
-        if value not in result:
+        if value and value not in result:
             result.append(value)
     return result
 
@@ -1106,7 +1115,9 @@ async def summarize(req: SummaryRequest):
                     "role": "system",
                     "content": (
                         "Ты редактор итогов командного чата. Верни только JSON без markdown "
-                        "в формате {summary:string, decisions:string[], participants:string[]}."
+                        "и пояснений, строго в формате "
+                        '{"summary": "текст", "decisions": ["..."], "participants": ["..."]}. '
+                        "В participants перечисли sender_id участников диалога."
                     ),
                 },
                 {

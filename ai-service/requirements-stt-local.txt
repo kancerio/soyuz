@@ -1,2 +1,5 @@
 # Optional host-side dependency for the local Whisper adapter.
 faster-whisper>=1.2,<2
+# faster-whisper 1.2.x вызывает av.open(..., metadata_errors=...), параметр
+# удалён в PyAV 15 — на av>=15 декодирование аудио падает с TypeError
+av>=11,<15

@@ -119,6 +119,44 @@ def test_summary_accepts_json_like_provider_output(monkeypatch):
     assert response.json()["decisions"] == ["Выполнить"]
 
 
+def test_summary_normalizes_messy_participants(monkeypatch):
+    class FakeClient:
+        async def complete(self, messages, **kwargs):
+            # Локальная модель вернула participants объектами и с мусором
+            return json.dumps(
+                {
+                    "summary": "Релиз перенесён.",
+                    "decisions": "релиз в четверг",
+                    "participants": [{"id": "u1"}, "u2", "", 7],
+                },
+                ensure_ascii=False,
+            )
+
+    monkeypatch.setenv("AI_PROVIDER", "lmstudio")
+    monkeypatch.setattr(main, "get_llm_client", lambda: FakeClient())
+
+    response = client.post("/summary", json={"messages": MESSAGES})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["participants"] == ["u1", "u2", "7"]
+    assert body["decisions"] == ["релиз в четверг"]
+
+
+def test_summary_falls_back_to_dialog_participants(monkeypatch):
+    class FakeClient:
+        async def complete(self, messages, **kwargs):
+            return json.dumps({"summary": "Готово.", "participants": {"bad": True}})
+
+    monkeypatch.setenv("AI_PROVIDER", "lmstudio")
+    monkeypatch.setattr(main, "get_llm_client", lambda: FakeClient())
+
+    response = client.post("/summary", json={"messages": MESSAGES})
+
+    assert response.status_code == 200
+    assert response.json()["participants"] == ["u1", "u2"]
+
+
 def test_summary_returns_503_when_lm_studio_is_unavailable(monkeypatch):
     class OfflineClient:
         async def complete(self, *_args, **_kwargs):
