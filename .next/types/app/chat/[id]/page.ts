@@ -1,4 +1,4 @@
-// File: /home/Kancerio/soyuz/src/app/chat/[id]/page.tsx
+// File: C:\codes-nodejs\soyuz\src\app\chat\[id]\page.tsx
 import * as entry from '../../../../../src/app/chat/[id]/page.js'
 import type { ResolvingMetadata, ResolvingViewport } from 'next/dist/lib/metadata/types/metadata-interface.js'
 
