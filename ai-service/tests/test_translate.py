@@ -59,6 +59,23 @@ def test_translate_accepts_an_additional_supported_language(monkeypatch):
     assert response.json()["source_lang"] == "pt"
 
 
+def test_language_names_match_the_full_supported_language_contract():
+    assert set(main._LANGUAGE_NAMES) == main.SUPPORTED_LANGUAGES
+
+
+@pytest.mark.parametrize("language", ["tg", "hy", "uz", "kk", "av"])
+def test_new_priority_languages_are_accepted_by_translate(language, monkeypatch):
+    monkeypatch.setenv("AI_MOCK_MODE", "true")
+
+    response = client.post(
+        "/translate",
+        json={"text": "Sample construction instruction", "source_lang": "en", "target_lang": language},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["target_lang"] == language
+
+
 def test_translate_uses_configured_lm_studio(monkeypatch):
     class FakeClient:
         async def complete(self, messages, **kwargs):
@@ -192,3 +209,17 @@ def assert_validation_error(response, field: str, message: str) -> None:
         detail["field"] == field and message in detail["message"]
         for detail in body["error"]["details"]
     )
+
+
+def test_auto_source_reaches_provider_without_language_lookup_error(monkeypatch):
+    class FakeClient:
+        async def complete(self, messages, **kwargs):
+            assert "(auto)" in messages[-1]["content"]
+            assert "Avar (av)" in messages[-1]["content"]
+            return "provider-result"
+
+    monkeypatch.setattr(main, "get_llm_client", lambda: FakeClient())
+    response = client.post("/translate", json={"text": "Concrete", "target_lang": "av"})
+    assert response.status_code == 200
+    assert response.json()["result"] == "provider-result"
+    assert response.json()["mock"] is False

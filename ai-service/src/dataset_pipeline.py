@@ -11,11 +11,8 @@ import re
 from pathlib import Path
 from typing import Any, Iterable
 
-SUPPORTED_LANGUAGES = {
-    "ru", "en", "de", "fr", "es", "zh", "ar", "pt", "it", "nl", "pl",
-    "uk", "tr", "ja", "ko", "hi", "fa", "sv", "da", "no", "fi", "cs",
-    "el", "he", "id", "vi", "th",
-}
+from .languages import SUPPORTED_LANGUAGES
+
 SUPPORTED_TASKS = {"translate", "assist", "summary", "document_analysis", "stt"}
 SUPPORTED_SPLITS = {"train", "validation", "test"}
 SUPPORTED_SOURCES = {
@@ -72,6 +69,10 @@ def _validate_task_payload(
     if task == "translate":
         for field in ("text", "source_lang", "target_lang"):
             _require_string(payload.get(field), field, errors, record_id)
+        for field in ("source_lang", "target_lang"):
+            language = payload.get(field)
+            if isinstance(language, str) and language.lower() not in SUPPORTED_LANGUAGES:
+                errors.append(f"{record_id}: {field} must be a supported language code")
         _require_string(
             output.get("translated_text"), "translated_text", errors, record_id
         )

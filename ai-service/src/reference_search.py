@@ -9,6 +9,7 @@ from urllib.parse import quote
 
 import httpx
 
+from .languages import SUPPORTED_LANGUAGES
 from .llm_provider import LLMProviderError, LLMProviderTimeout, ProviderUnavailableError
 
 
@@ -21,11 +22,7 @@ async def search_wikipedia_term(
     """Return one source-backed page summary, or None when no article matches."""
 
     language = source_language.lower()
-    if language not in {
-        "ru", "en", "de", "fr", "es", "zh", "ar", "pt", "it", "nl", "pl",
-        "uk", "tr", "ja", "ko", "hi", "fa", "sv", "da", "no", "fi", "cs",
-        "el", "he", "id", "vi", "th",
-    }:
+    if language not in SUPPORTED_LANGUAGES:
         raise LLMProviderError("Unsupported Wikipedia source language")
 
     api_url = os.getenv(

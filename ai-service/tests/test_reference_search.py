@@ -97,3 +97,16 @@ def test_search_maps_remote_timeout_to_provider_timeout():
                 "термин", "ru", transport=httpx.MockTransport(handler)
             )
         )
+
+
+@pytest.mark.parametrize("language", ["tg", "hy", "uz", "kk", "av"])
+def test_priority_language_source_lookup_reaches_matching_wiki(language, monkeypatch):
+    monkeypatch.delenv("WIKIPEDIA_API_BASE_URL", raising=False)
+    def handler(request):
+        assert request.url.host == f"{language}.wikipedia.org"
+        return httpx.Response(200, json={"query": {"pages": []}})
+
+    result = asyncio.run(search_wikipedia_term(
+        "construction", language, transport=httpx.MockTransport(handler)
+    ))
+    assert result is None

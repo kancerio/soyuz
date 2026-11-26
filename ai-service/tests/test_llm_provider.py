@@ -8,8 +8,51 @@ from src.llm_provider import (
     LLMProviderError,
     LLMProviderTimeout,
     LMStudioClient,
+    OpenAICompatibleClient,
     ProviderUnavailableError,
 )
+
+
+def test_openai_compatible_client_uses_hosted_endpoint_and_bearer_token():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        seen["authorization"] = request.headers.get("Authorization")
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "Concrete translation"}}]},
+        )
+
+    client = OpenAICompatibleClient(
+        base_url="https://model.example/v1/",
+        model="soyuz-qwen35",
+        api_key="test-token",
+        transport=httpx.MockTransport(handler),
+    )
+
+    assert asyncio.run(client.complete([{"role": "user", "content": "Translate"}])) == "Concrete translation"
+    assert seen == {
+        "url": "https://model.example/v1/chat/completions",
+        "authorization": "Bearer test-token",
+    }
+
+
+def test_remote_provider_can_be_built_from_service_environment(monkeypatch):
+    from src import main
+
+    monkeypatch.setenv("AI_MOCK_MODE", "false")
+    monkeypatch.setenv("AI_PROVIDER", "openai_compatible")
+    monkeypatch.setenv("AI_BASE_URL", "https://model.example/v1")
+    monkeypatch.setenv("AI_MODEL", "soyuz-qwen35")
+    monkeypatch.setenv("AI_API_KEY", "server-only-token")
+
+    client = main.get_llm_client()
+
+    assert isinstance(client, OpenAICompatibleClient)
+    assert client.base_url == "https://model.example/v1"
+    assert client.model == "soyuz-qwen35"
+    assert client.api_key == "server-only-token"
 
 
 def test_lm_studio_client_sends_openai_compatible_request():
@@ -58,7 +101,7 @@ def test_lm_studio_client_reports_http_errors():
         transport=httpx.MockTransport(handler),
     )
 
-    with pytest.raises(ProviderUnavailableError, match="LM Studio returned HTTP 503"):
+    with pytest.raises(ProviderUnavailableError, match="Model provider returned HTTP 503"):
         asyncio.run(client.complete([{"role": "user", "content": "Проверка"}]))
 
 
@@ -72,7 +115,7 @@ def test_lm_studio_client_maps_connection_failure_to_unavailable():
         transport=httpx.MockTransport(handler),
     )
 
-    with pytest.raises(ProviderUnavailableError, match="LM Studio is unavailable"):
+    with pytest.raises(ProviderUnavailableError, match="Model provider is unavailable"):
         asyncio.run(client.complete([{"role": "user", "content": "Проверка"}]))
 
 
@@ -86,7 +129,7 @@ def test_lm_studio_client_maps_timeout_to_gateway_timeout():
         transport=httpx.MockTransport(handler),
     )
 
-    with pytest.raises(LLMProviderTimeout, match="LM Studio request timed out"):
+    with pytest.raises(LLMProviderTimeout, match="Model provider request timed out"):
         asyncio.run(client.complete([{"role": "user", "content": "Проверка"}]))
 
 

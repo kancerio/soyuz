@@ -2,7 +2,6 @@
 
 import React from 'react';
 import { useLanguage } from '@/context/LanguageContext';
-import { useUser } from '@/context/UserContext';
 
 interface LanguageToggleProps {
   className?: string;
@@ -11,11 +10,9 @@ interface LanguageToggleProps {
 
 export default function LanguageToggle({ className = '', variant = 'pill' }: LanguageToggleProps) {
   const { language, setLanguage } = useLanguage();
-  const { changeLanguage } = useUser();
 
   const handleSwitch = (newLang: 'ru' | 'en') => {
     setLanguage(newLang);
-    changeLanguage(newLang);
   };
 
   if (variant === 'compact') {

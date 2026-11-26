@@ -153,6 +153,44 @@ def test_construction_terms_does_not_create_an_uncited_definition(monkeypatch):
     assert response.json()["terms"] == []
 
 
+def test_construction_terms_does_not_link_a_source_that_omits_the_term(monkeypatch):
+    monkeypatch.setenv("AI_MOCK_MODE", "false")
+    monkeypatch.setenv("AI_PROVIDER", "lmstudio")
+
+    class FakeClient:
+        calls = 0
+
+        async def complete(self, *_args, **_kwargs):
+            self.calls += 1
+            return json.dumps({"terms": ["бетонирование"]}, ensure_ascii=False)
+
+    fake_client = FakeClient()
+
+    async def unrelated_source(*_args):
+        return {
+            "title": "Железобетон",
+            "url": "https://ru.wikipedia.org/wiki/Железобетон",
+            "extract": "Железобетон — строительный материал из бетона и стали.",
+            "language": "ru",
+        }
+
+    monkeypatch.setattr(main, "get_llm_client", lambda: fake_client)
+    monkeypatch.setattr(main, "search_wikipedia_term", unrelated_source, raising=False)
+    response = client.post(
+        "/construction-terms",
+        json={
+            "text": "Не начинайте бетонирование до проверки армирования.",
+            "source_language": "ru",
+            "response_language": "ru",
+            "country_code": "RU",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["terms"] == []
+    assert fake_client.calls == 1
+
+
 def test_construction_terms_offsets_are_javascript_utf16_units(monkeypatch):
     monkeypatch.setenv("AI_MOCK_MODE", "false")
     monkeypatch.setenv("AI_PROVIDER", "lmstudio")

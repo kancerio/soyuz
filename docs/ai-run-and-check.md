@@ -18,10 +18,10 @@ NestJS API, `ai-service/` — FastAPI-провайдер. `app_ai` — отде�
 | Расшифровка | `POST /messages/transcribe` | `POST /stt` | `multipart/form-data`, поле `file` на Backend / `audio` для прямого AI-запроса, необязательное поле `language`; Backend принимает до 20 MiB, AI service — до значения `MAX_AUDIO_BYTES` (по умолчанию 25 MiB). Результат: `transcript`, `language`, `provider`, `status`. |
 | Строительные термины | Backend route требуется добавить; см. [`construction-terms-integration.md`](construction-terms-integration.md) | `POST /construction-terms` | JSON с сообщением, языком отправителя, языком интерфейса и ISO-кодом страны; результат — точные диапазоны, краткие определения и ссылки на источники. |
 
-Языки: 27 кодов `ru`, `en`, `de`, `fr`, `es`, `zh`, `ar`, `pt`, `it`, `nl`,
-`pl`, `uk`, `tr`, `ja`, `ko`, `hi`, `fa`, `sv`, `da`, `no`, `fi`, `cs`, `el`,
-`he`, `id`, `vi`, `th`; для языка источника перевода также разрешён `auto`.
-Frontend и Backend должны обновить свои списки языков до этого же набора. Текст ограничен 5 000 символами, сводка — 1–100
+AI и Backend принимают 32 языковых кода из [`language_codes.md`](language_codes.md);
+язык источника перевода также может быть `auto`. Профиль пользователя задаёт
+язык перевода входящих сообщений, а язык интерфейса отдельно поддерживает RU/EN.
+Текст ограничен 5 000 символами, сводка — 1–100
 сообщений. При ошибке валидации Backend отвечает HTTP 400, AI service — HTTP
 422 с `error.code`, `error.message`, `error.details[]` и `correlation_id`.
 Недоступный провайдер преобразуется Backend в HTTP 503; тайм-аут — 504; прочая

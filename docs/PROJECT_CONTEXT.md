@@ -38,7 +38,7 @@
   `/stt`, `/summary`, `/construction-terms` (версия 0.3.0).
 - `construction-terms-integration.md` — JSON-контракт терминов и задачи
   Backend/Frontend по интеграции.
-- `language_codes.md` — 27 поддерживаемых кодов ISO 639-1.
+- `language_codes.md` — 32 кода языков API; девять языков выбраны для приоритетной специализации.
 - `run-local.md` — пошаговый запуск на Linux и Windows.
 - `ai-api.yaml` — OpenAPI-схема AI-сервиса.
 - `message_fields_reserved.md`, `realtime_scaling_recommendations.md`,
@@ -54,7 +54,7 @@
   автоматический refresh (общий `refreshPromise`), при неудаче — редирект на
   `/login`. WS переподписывается свежим токеном (`reauthSocket`).
 - User: `id, email, username, password, refreshToken, preferred_language`
-  (27 кодов, default `en`), `country_code` (ISO 3166-1 alpha-2, default `RU`).
+  (32 кода, default `en`), `country_code` (ISO 3166-1 alpha-2, default `RU`).
 - `PATCH /users/language`, `PATCH /users/country`, `GET /users/me`.
 
 ### Сообщения и персональный перевод
@@ -111,7 +111,7 @@
 ## Состояние репозитория (последние коммиты)
 
 1. `c3b51d4` — строительные термины (backend-маршрут + фронт-подсветка) и
-   персональный перевод; `users.country_code`; 27 языков в DTO; миграция
+   персональный перевод; `users.country_code`; языки из `docs/language_codes.md` в DTO; миграция
    `1713400000000-AddUserCountryAndMessageTranslations`.
 2. `650f76b` — починен `nest build` (была не установлена dev-зависимость
    `@types/multer`).
@@ -182,7 +182,7 @@ Postgres, Redis). Сначала прочитай docs/PROJECT_CONTEXT.md — т
    jest (backend) и next build (frontend).
 5. Диапазоны терминов start/end — UTF-16 индексы JS-строки; на фронте —
    защита границ и суррогатных пар.
-6. Поддерживаемые языки — ровно 27 кодов из docs/language_codes.md
+6. Поддерживаемые языки — ровно коды из docs/language_codes.md
    (общий список backend/src/common/languages.ts).
 7. По завершении — локальный коммит на русском с описанием что и зачем.
 ```
