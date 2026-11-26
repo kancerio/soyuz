@@ -30,6 +30,9 @@ const COUNTRY_OPTIONS: Array<{ code: string; name: string }> = [
   { code: 'UA', name: 'Украина' },
   { code: 'BY', name: 'Беларусь' },
   { code: 'KZ', name: 'Казахстан' },
+  { code: 'TJ', name: 'Таджикистан' },
+  { code: 'AM', name: 'Армения' },
+  { code: 'UZ', name: 'Узбекистан' },
   { code: 'TR', name: 'Турция' },
   { code: 'CN', name: 'Китай' },
   { code: 'JP', name: 'Япония' },
@@ -41,7 +44,7 @@ const COUNTRY_OPTIONS: Array<{ code: string; name: string }> = [
 ];
 
 export default function SettingsForm() {
-  const { user, logout, updateUser, changeLanguage, changeCountry } = useUser();
+  const { user, logout, updateUser, changeCountry } = useUser();
   const { language, setLanguage, t } = useLanguage();
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>('account');
 
@@ -67,9 +70,8 @@ export default function SettingsForm() {
     });
   };
 
-  const handleSelectLanguage = async (newLang: 'ru' | 'en') => {
+  const handleSelectLanguage = (newLang: 'ru' | 'en') => {
     setLanguage(newLang);
-    await changeLanguage(newLang);
   };
 
   if (!user) return null;

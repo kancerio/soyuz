@@ -14,7 +14,8 @@ Updated: 2026-11-26
 ## What is not in the repository
 
 - No fine-tuned model weights or deployed hosted endpoint.
-- No reviewed 27-language training/validation/test dataset.
+- No reviewed training/validation/test dataset for the nine priority languages
+  (Russian, English, German, Chinese, Tajik, Armenian, Uzbek, Kazakh, and Avar).
 - No cloud provider credentials. Secrets must be supplied through the
   deployment platform, never committed to Git.
 
@@ -25,20 +26,23 @@ and starting the repository alone does not start a real language model.
 
 ## Test result interpretation
 
-The 27-language smoke test confirmed that the configured model returned a
-non-mock response for all 27 target codes. It did **not** confirm accurate
-translations. The recorded sample contains clear terminology or meaning errors
-in several languages, including Danish, Norwegian, Finnish, Czech, Greek,
-Hindi, and Dutch. Do not use the current Qwen 4B output as a verified
-translation for safety instructions.
+The archived 27-language smoke test confirmed that the configured local model
+returned a non-mock response for each of those then-supported codes. It did
+**not** confirm accurate translations. The recorded sample contains clear
+terminology or meaning errors in several languages, including Danish,
+Norwegian, Finnish, Czech, Greek, Hindi, and Dutch. Tajik, Armenian, Uzbek,
+Kazakh, and Avar were not part of that run. Do not use the current Qwen 4B
+output as a verified translation for safety instructions.
 
 ## Why the model has not been fine-tuned
 
 The committed seed dataset contains 15 records total: six translations, in
-seven languages, marked `machine_checked`. It is insufficient for a balanced
-27-language fine-tune. The training script deliberately refuses to train on
-rows that are not marked `human_reviewed`; reproducing the current model's bad
-translations as labels could make the model worse.
+seven languages, marked `machine_checked`. It is insufficient for the nine
+priority languages, much less a balanced translation corpus. The training
+script now requires human-reviewed examples for every directed priority
+language pair and prevents source groups from crossing dataset splits.
+Reproducing machine-generated translations as labels could make the model
+worse.
 
 The training script needs a reviewed dataset, an authenticated cloud GPU job,
 and a private model repository. The resulting checkpoint then needs an

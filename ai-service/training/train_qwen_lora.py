@@ -24,8 +24,9 @@ from typing import Any
 SUPPORTED_LANGUAGES = {
     "ru", "en", "de", "fr", "es", "zh", "ar", "pt", "it", "nl", "pl",
     "uk", "tr", "ja", "ko", "hi", "fa", "sv", "da", "no", "fi", "cs",
-    "el", "he", "id", "vi", "th",
+    "el", "he", "id", "vi", "th", "tg", "hy", "uz", "kk", "av",
 }
+PRIMARY_LANGUAGES = {"ru", "en", "de", "zh", "tg", "hy", "uz", "kk", "av"}
 BASE_MODEL = "Qwen/Qwen3.5-4B-Base"
 SYSTEM_PROMPT = (
     "You translate messages for construction work. Preserve the exact meaning, "
@@ -39,8 +40,22 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--dataset-repo", required=True, help="Private HF dataset repo ID")
     parser.add_argument("--dataset-file", default="reviewed.jsonl")
     parser.add_argument("--output-repo", required=True, help="Private HF model repo ID")
-    parser.add_argument("--minimum-train-per-language", type=int, default=100)
-    parser.add_argument("--minimum-eval-per-language", type=int, default=10)
+    parser.add_argument(
+        "--minimum-train-per-language", type=int, default=100,
+        help="Minimum reviewed training examples for each primary target language",
+    )
+    parser.add_argument(
+        "--minimum-eval-per-language", type=int, default=25,
+        help="Minimum reviewed examples per primary language in each held-out split",
+    )
+    parser.add_argument(
+        "--minimum-train-per-pair", type=int, default=100,
+        help="Minimum reviewed examples for every directed primary-language pair",
+    )
+    parser.add_argument(
+        "--minimum-eval-per-pair", type=int, default=25,
+        help="Minimum examples for every directed primary-language pair in validation/test",
+    )
     parser.add_argument("--epochs", type=float, default=3)
     parser.add_argument("--seed", type=int, default=3407)
     return parser.parse_args()
@@ -76,17 +91,34 @@ def read_records(path: Path) -> list[dict[str, Any]]:
             raise ValueError(f"line {line_number}: source and translation must be non-empty")
         if row.get("split") not in {"train", "validation", "test"}:
             raise ValueError(f"line {line_number}: split must be train, validation, or test")
+        group_id = metadata.get("source_group_id")
+        if not isinstance(group_id, str) or not group_id.strip():
+            raise ValueError(
+                f"line {line_number}: human-reviewed rows require metadata.source_group_id "
+                "so translations of the same source stay in one split"
+            )
         rows.append(row)
+    group_splits: dict[str, str] = {}
+    for row in rows:
+        group_id = row["metadata"]["source_group_id"]
+        split = row["split"]
+        previous_split = group_splits.setdefault(group_id, split)
+        if previous_split != split:
+            raise ValueError(
+                f"source_group_id {group_id!r} occurs in both {previous_split} and {split} splits"
+            )
     return rows
 
 
 def require_language_coverage(
-    rows: list[dict[str, Any]], *, split: str, minimum: int
+    rows: list[dict[str, Any]], *, split: str, minimum: int,
+    languages: set[str] | None = None,
 ) -> None:
     counts = Counter(row["input"]["target_lang"] for row in rows if row["split"] == split)
+    required_languages = PRIMARY_LANGUAGES if languages is None else languages
     missing = {
         code: counts.get(code, 0)
-        for code in sorted(SUPPORTED_LANGUAGES)
+        for code in sorted(required_languages)
         if counts.get(code, 0) < minimum
     }
     if missing:
@@ -94,6 +126,32 @@ def require_language_coverage(
         raise ValueError(
             f"Need at least {minimum} human-reviewed {split} translations per target language; "
             f"current coverage: {sample}"
+        )
+
+
+def require_pair_coverage(
+    rows: list[dict[str, Any]], *, split: str, minimum: int,
+    languages: set[str] = PRIMARY_LANGUAGES,
+) -> None:
+    counts = Counter(
+        (row["input"]["source_lang"], row["input"]["target_lang"])
+        for row in rows
+        if row["split"] == split
+        and row["input"]["source_lang"] in languages
+        and row["input"]["target_lang"] in languages
+        and row["input"]["source_lang"] != row["input"]["target_lang"]
+    )
+    missing = {
+        f"{source}->{target}": counts.get((source, target), 0)
+        for source in sorted(languages)
+        for target in sorted(languages)
+        if source != target and counts.get((source, target), 0) < minimum
+    }
+    if missing:
+        sample = ", ".join(f"{pair}={count}" for pair, count in missing.items())
+        raise ValueError(
+            f"Need at least {minimum} human-reviewed {split} translations per "
+            f"primary language pair; current coverage: {sample}"
         )
 
 
@@ -137,6 +195,9 @@ def main() -> None:
     require_language_coverage(rows, split="train", minimum=args.minimum_train_per_language)
     require_language_coverage(rows, split="validation", minimum=args.minimum_eval_per_language)
     require_language_coverage(rows, split="test", minimum=args.minimum_eval_per_language)
+    require_pair_coverage(rows, split="train", minimum=args.minimum_train_per_pair)
+    require_pair_coverage(rows, split="validation", minimum=args.minimum_eval_per_pair)
+    require_pair_coverage(rows, split="test", minimum=args.minimum_eval_per_pair)
     train_rows = [row for row in rows if row["split"] == "train"]
     validation_rows = [row for row in rows if row["split"] == "validation"]
     test_rows = [row for row in rows if row["split"] == "test"]
@@ -218,6 +279,7 @@ def main() -> None:
                     "validation_records": len(validation_rows),
                     "test_records": len(test_rows),
                     "target_languages": sorted(SUPPORTED_LANGUAGES),
+                    "primary_target_languages": sorted(PRIMARY_LANGUAGES),
                     "test_metrics": metrics,
                     "note": "Human evaluation of translations is still required before production use.",
                 },

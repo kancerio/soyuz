@@ -1,4 +1,4 @@
-// 27 кодов ISO 639-1, поддерживаемых AI-сервисом (docs/language_codes.md).
+// Коды ISO 639-1, поддерживаемые AI-сервисом (docs/language_codes.md).
 // Backend DTO и Frontend должны разрешать тот же список, иначе часть кодов
 // будет отклоняться до запроса к AI-сервису.
 export const SUPPORTED_LANGUAGES = [
@@ -29,6 +29,11 @@ export const SUPPORTED_LANGUAGES = [
   'id',
   'vi',
   'th',
+  'tg',
+  'hy',
+  'uz',
+  'kk',
+  'av',
 ] as const;
 
 export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number];

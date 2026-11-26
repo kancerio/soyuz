@@ -2,28 +2,43 @@
 
 The project calls its AI through an OpenAI-compatible `chat/completions` API.
 The API can be local LM Studio or a hosted inference endpoint. The model and
-training job do not need to run on the developer's computer.
+training job do not need to run on the developer's computer. The fine-tune is
+focused on Russian, English, German, Chinese, Tajik, Armenian, Uzbek, Kazakh,
+and Avar. The existing API languages stay available; this training focus does
+not remove them from the base Qwen model.
 
 ## Data gate
 
 Do not fine-tune on the current `dataset/seed.jsonl`: it has 15 mixed-task
 records, only six translation examples, seven languages, and machine-checked
 labels. The training job deliberately rejects anything without
-`metadata.review_status = "human_reviewed"`.
+`metadata.review_status = "human_reviewed"` and a stable
+`metadata.source_group_id`.
 
 Prepare a private Hugging Face dataset repository containing `reviewed.jsonl`.
 Use the existing JSONL schema, with translation records such as:
 
 ```json
-{"id":"translate-ru-en-001","task":"translate","split":"train","input":{"text":"Не начинайте бетонирование до проверки армирования.","source_lang":"ru","target_lang":"en"},"output":{"translated_text":"Do not start concreting until the reinforcement has been inspected."},"metadata":{"source":"human","synthetic":false,"review_status":"human_reviewed","permission_ref":"translation-review-2026-001"}}
+{"id":"translate-ru-en-001","task":"translate","split":"train","input":{"text":"Не начинайте бетонирование до проверки армирования.","source_lang":"ru","target_lang":"en"},"output":{"translated_text":"Do not start concreting until the reinforcement has been inspected."},"metadata":{"source":"human","synthetic":false,"review_status":"human_reviewed","permission_ref":"translation-review-2026-001","source_group_id":"construction-safety-0001"}}
 ```
 
-Have qualified speakers check every output. Split by sentence/source before
-review so related versions never appear in both train and test. Include all 27
-target languages in each split. The starter thresholds are 100 train and 10
-validation/test examples per target language; aim higher before calling the
-model production-ready. Include safety instructions, negation, conditional
-phrases, numbers/units, construction materials, equipment, and regional terms.
+Have qualified speakers check every output; for technical and safety content,
+use a construction specialist as a second reviewer. Split by stable
+`source_group_id` before translation/review so translations and paraphrases of
+the same source cannot leak between train, validation, and test. The script
+requires every directed pair among the nine priority languages: at least 100
+reviewed training examples and 25 validation plus 25 held-out test examples
+per direction. This is a minimum coverage gate, not proof of quality; a
+production corpus should be much larger and balanced by scenario, terminology,
+register, and source language. Add separate regression data for the other base
+model languages if broad-language quality must be monitored.
+
+Include construction and safety instructions, negation, conditional phrases,
+numbers/units, material and equipment names, regional terms, misspellings, and
+short chat fragments. Avar is a low-resource demonstration target: do not call
+it reliable until native reviewers confirm the chosen dialect, orthography,
+terminology, and every critical evaluation example. Do not use synthetic model
+outputs as accepted references without human review.
 
 ## Train remotely
 
@@ -75,7 +90,9 @@ and configured with public service URLs.
 
 The training job reports validation and held-out test loss, which is not a
 translation-quality score. Before switching production, run the same held-out
-27-language construction test set against the base and fine-tuned models, then
-have language reviewers check meaning, negation, units, and terminology.
-Reject the candidate if it regresses a language or reverses any safety
-instruction. Keep the current model configured until this check passes.
+pairwise construction set against the base and fine-tuned models. Have native
+reviewers score meaning preservation, negation, units, terminology, fluency,
+and omissions for each direction. Report results separately for each language
+pair and critical-safety subset. Reject the candidate if it regresses a
+priority direction or reverses any safety instruction. Keep the current model
+configured until this gate passes.

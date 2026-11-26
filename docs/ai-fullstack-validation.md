@@ -102,7 +102,7 @@ models and live services.
 
 ## Limits and verification boundary
 
-The current AI API accepts 27 languages listed in
+The current AI API accepts 32 languages listed in
 [`language_codes.md`](language_codes.md); the original smoke run below was
 limited to the language pairs in its test messages. Translation source language
 can also be `auto`. Text is limited to 5,000

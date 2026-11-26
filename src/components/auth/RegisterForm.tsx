@@ -4,11 +4,13 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useLanguage } from '@/context/LanguageContext';
 import { useUser } from '@/context/UserContext';
+import { TRANSLATION_LANGUAGES } from '@/lib/languages';
 import { Button, Input } from '@/components/ui';
 
 export default function RegisterForm() {
   const { t, language } = useLanguage();
   const { register } = useUser();
+  const [translationLanguage, setTranslationLanguage] = useState<string>(language);
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -20,7 +22,7 @@ export default function RegisterForm() {
     setError('');
     setLoading(true);
     try {
-      await register(email, username, password, language);
+      await register(email, username, password, translationLanguage);
     } catch (err: any) {
       if (err.message?.includes('Failed to fetch') || err.message?.includes('fetch')) {
         setError('Не удалось подключиться к серверу (localhost:3001). Убедитесь, что бэкенд запущен.');
@@ -75,6 +77,20 @@ export default function RegisterForm() {
           </svg>
         }
       />
+
+      <label className="block text-sm">
+        {t('settings_trans_lang')}
+        <select
+          value={translationLanguage}
+          onChange={(event) => setTranslationLanguage(event.target.value)}
+          disabled={loading}
+          className="mt-1 block w-full rounded-xl border p-3 bg-white dark:bg-gray-900"
+        >
+          {TRANSLATION_LANGUAGES.map(({ code, label }) => (
+            <option key={code} value={code}>{label} ({code.toUpperCase()})</option>
+          ))}
+        </select>
+      </label>
 
       {error && (
         <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 text-red-600 dark:text-red-400 text-xs flex items-start gap-2 animate-fade-in">

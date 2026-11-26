@@ -13,7 +13,7 @@ interface UserContextType {
   register: (email: string, username: string, password: string, preferred_language?: string) => Promise<void>;
   logout: () => Promise<void>;
   updateUser: (data: Partial<User>) => void;
-  changeLanguage: (lang: 'ru' | 'en') => Promise<void>;
+  changeLanguage: (lang: string) => Promise<void>;
   changeCountry: (country: string) => Promise<void>;
 }
 
@@ -99,17 +99,14 @@ export const UserProvider = ({ children }: { children: React.ReactNode }) => {
     }
   };
 
-  const changeLanguage = async (newLang: 'ru' | 'en') => {
-    try {
-      await apiClient.updateLanguage(newLang);
-    } catch (e) {
-      console.warn('Backend updateLanguage skipped:', e);
-    }
-    if (user) {
-      const updated = { ...user, language: newLang };
-      setUser(updated);
+  const changeLanguage = async (newLang: string) => {
+    await apiClient.updateLanguage(newLang);
+    setUser((current) => {
+      if (!current) return current;
+      const updated = { ...current, language: newLang };
       sessionStorage.setItem('user', JSON.stringify(updated));
-    }
+      return updated;
+    });
   };
 
   const changeCountry = async (country: string) => {

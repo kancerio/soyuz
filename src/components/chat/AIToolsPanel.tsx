@@ -2,6 +2,7 @@
 
 import { ChangeEvent, useRef, useState } from 'react';
 import { useLanguage } from '@/context/LanguageContext';
+import { useUser } from '@/context/UserContext';
 import { apiClient } from '@/lib/apiClient';
 import { aiClient } from '@/lib/aiClient';
 import { Message } from '@/types/chat';
@@ -30,6 +31,7 @@ export default function AIToolsPanel({
   onClose,
 }: AIToolsPanelProps) {
   const { language, t } = useLanguage();
+  const { user } = useUser();
   const [assistAction, setAssistAction] = useState<AssistAction>('shorten');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -43,8 +45,8 @@ export default function AIToolsPanel({
     (message) => !message.isDeleted && message.content.trim(),
   );
   const latestMessage = usableMessages[usableMessages.length - 1];
-  const sourceLanguage = language;
-  const targetLanguage = language === 'ru' ? 'en' : 'ru';
+  const sourceLanguage = 'auto';
+  const targetLanguage = user?.language || 'ru';
 
   const run = async (name: string, operation: () => Promise<AIResult>) => {
     setBusy(name);
@@ -91,7 +93,7 @@ export default function AIToolsPanel({
     if (!file) return;
 
     void run('stt', async () => {
-      const response = await apiClient.transcribeAudio(file, language);
+      const response = await apiClient.transcribeAudio(file, user?.language || language);
       onTranscript(response.transcript);
       return {
         title: 'Распознанный голос (вставлен в черновик)',

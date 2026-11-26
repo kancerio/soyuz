@@ -3,14 +3,17 @@
 import { useState, useEffect } from 'react';
 import { useUser } from '@/context/UserContext';
 import { useLanguage } from '@/context/LanguageContext';
+import { getTranslationLanguageLabel, TRANSLATION_LANGUAGES } from '@/lib/languages';
 import { Avatar, Button, Input, Toggle, Card } from '@/components/ui';
 
 export default function ProfileForm() {
   const { user, updateUser, changeLanguage } = useUser();
-  const { t, setLanguage, language } = useLanguage();
+  const { t, language } = useLanguage();
   const [isEditing, setIsEditing] = useState(false);
   const [formData, setFormData] = useState(user);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setFormData(user);
@@ -53,15 +56,23 @@ export default function ProfileForm() {
   };
 
   const handleSave = async () => {
-    if (!formData) return;
-    updateUser(formData);
-    if (formData.language) {
-      setLanguage(formData.language as 'ru' | 'en');
-      await changeLanguage(formData.language as 'ru' | 'en');
+    if (!formData || saving) return;
+    setSaving(true);
+    setSaveError(null);
+    setSavedNotice(false);
+    try {
+      if (formData.language && formData.language !== user?.language) {
+        await changeLanguage(formData.language);
+      }
+      updateUser(formData);
+      setIsEditing(false);
+      setSavedNotice(true);
+      setTimeout(() => setSavedNotice(false), 2500);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Не удалось сохранить язык');
+    } finally {
+      setSaving(false);
     }
-    setIsEditing(false);
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2500);
   };
 
   if (!user) return null;
@@ -71,6 +82,7 @@ export default function ProfileForm() {
 
   return (
     <div className="w-full max-w-[340px] sm:max-w-xl mx-auto animate-fade-in select-none">
+      {saveError && <p role="alert" className="mb-4 text-sm text-red-600">{saveError}</p>}
       {savedNotice && (
         <div className="mb-4 p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center gap-2 animate-fade-in">
           <span>✓</span> {t('profile_saved_success')}
@@ -126,10 +138,10 @@ export default function ProfileForm() {
             <div className="flex items-center justify-between py-2 border-b border-gray-100 dark:border-gray-800/60">
               <div className="flex items-center gap-3 text-xs sm:text-sm text-[#1a2038] dark:text-[#e8ecf4]">
                 <span className="text-base text-gray-400">🌐</span>
-                <span>{t('settings_app_lang')}</span>
+                <span>{t('settings_trans_lang')}</span>
               </div>
               <span className="text-xs sm:text-sm text-[#6070a0] dark:text-[#7b8db5] font-semibold uppercase">
-                {language === 'en' ? 'English (EN)' : 'Русский (RU)'}
+                {getTranslationLanguageLabel(user.language)} ({user.language.toUpperCase()})
               </span>
             </div>
 
@@ -210,7 +222,7 @@ export default function ProfileForm() {
 
             <div className="w-full space-y-1.5">
               <label className="block text-xs font-medium text-[#6070a0] dark:text-[#7b8db5]">
-                {t('settings_app_lang')}
+                {t('settings_trans_lang')}
               </label>
               <select
                 name="language"
@@ -218,8 +230,11 @@ export default function ProfileForm() {
                 onChange={handleChange}
                 className="w-full py-2.5 px-3.5 text-sm rounded-xl border border-[#dde4f0] dark:border-[#1e2955] bg-white dark:bg-[#0f1535] text-[#1a2038] dark:text-[#e8ecf4] outline-none focus:ring-2 focus:ring-blue-500/50"
               >
-                <option value="ru">Русский (RU)</option>
-                <option value="en">English (EN)</option>
+                {TRANSLATION_LANGUAGES.map((option) => (
+                  <option key={option.code} value={option.code}>
+                    {option.label} ({option.code.toUpperCase()})
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -233,13 +248,14 @@ export default function ProfileForm() {
             />
 
             <div className="flex items-center gap-3 pt-3">
-              <Button type="submit" variant="primary" size="md" className="flex-1">
+              <Button type="submit" variant="primary" size="md" className="flex-1" isLoading={saving} disabled={saving}>
                 {t('profile_save')}
               </Button>
               <Button
                 type="button"
                 variant="secondary"
                 size="md"
+                disabled={saving}
                 onClick={() => setIsEditing(false)}
               >
                 {t('profile_cancel')}

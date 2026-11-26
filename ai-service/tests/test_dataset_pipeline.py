@@ -61,6 +61,41 @@ def test_validator_requires_translation_fields():
     assert any("target_lang" in error for error in errors)
 
 
+@pytest.mark.parametrize("language", ["tg", "hy", "uz", "kk", "av"])
+def test_validator_accepts_new_priority_language_codes(language):
+    record = {
+        "id": f"translation-{language}",
+        "task": "translate",
+        "split": "train",
+        "input": {"text": "Concrete", "source_lang": "ru", "target_lang": language},
+        "output": {"translated_text": "Reviewed translation"},
+        "metadata": {
+            "source": "seed",
+            "synthetic": False,
+            "review_status": "unreviewed",
+        },
+    }
+
+    assert validate_records([record]) == []
+
+
+def test_validator_rejects_unknown_language_codes():
+    record = {
+        "id": "translation-unknown",
+        "task": "translate",
+        "split": "train",
+        "input": {"text": "Concrete", "source_lang": "ru", "target_lang": "xx"},
+        "output": {"translated_text": "translation"},
+        "metadata": {
+            "source": "seed",
+            "synthetic": False,
+            "review_status": "unreviewed",
+        },
+    }
+
+    assert any("target_lang must be a supported language code" in error for error in validate_records([record]))
+
+
 def test_generation_prompt_requires_jsonl_and_quality_metadata():
     prompt = build_generation_prompt(
         task="translate",

@@ -33,11 +33,8 @@ MAX_TEXT_LENGTH = 5_000
 MAX_CONTEXT_LENGTH = 20_000
 MAX_AUDIO_BYTES = int(os.getenv("MAX_AUDIO_BYTES", str(25 * 1024 * 1024)))
 MAX_SUMMARY_MESSAGES = int(os.getenv("MAX_SUMMARY_MESSAGES", "100"))
-SUPPORTED_LANGUAGES = frozenset({
-    "ru", "en", "de", "fr", "es", "zh", "ar", "pt", "it", "nl", "pl",
-    "uk", "tr", "ja", "ko", "hi", "fa", "sv", "da", "no", "fi", "cs",
-    "el", "he", "id", "vi", "th",
-})
+from .languages import SUPPORTED_LANGUAGES
+
 SUPPORTED_AUDIO_TYPES = {
     "audio/wav",
     "audio/x-wav",
@@ -564,6 +561,11 @@ _LANGUAGE_NAMES = {
     "id": "Indonesian",
     "vi": "Vietnamese",
     "th": "Thai",
+    "tg": "Tajik",
+    "hy": "Armenian",
+    "uz": "Uzbek",
+    "kk": "Kazakh",
+    "av": "Avar",
 }
 
 
@@ -843,6 +845,7 @@ def _mock_assist(text: str, action: str) -> str:
     },
 )
 async def translate(req: TranslateRequest, request: Request):
+    source_name = "определи автоматически по тексту" if req.source_lang == "auto" else _LANGUAGE_NAMES[req.source_lang]
     started = perf_counter()
     correlation_id = get_correlation_id(request)
     provider_name = ai_provider_name()
@@ -865,7 +868,7 @@ async def translate(req: TranslateRequest, request: Request):
                         "role": "system",
                         "content": (
                             "Ты переводчик сообщений для строительной площадки. "
-                            f"Переводи с языка {_LANGUAGE_NAMES[req.source_lang]} "
+                            f"Переводи с языка {source_name} "
                             f"на язык {_LANGUAGE_NAMES[req.target_lang]}. Точно сохраняй "
                             "смысл, отрицания, условия, числа, единицы измерения и "
                             "строительные термины. Не подменяй материалы или операции "
@@ -878,7 +881,7 @@ async def translate(req: TranslateRequest, request: Request):
                     {
                         "role": "user",
                         "content": (
-                            f"Исходный язык: {_LANGUAGE_NAMES[req.source_lang]} "
+                            f"Исходный язык: {source_name} "
                             f"({req.source_lang}). Целевой язык: "
                             f"{_LANGUAGE_NAMES[req.target_lang]} ({req.target_lang}).\n"
                             f"Текст:\n{req.text}"
