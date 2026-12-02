@@ -132,6 +132,11 @@ export class MessagesController {
     return res.sendFile(filePath);
   }
 
+  @Post(':messageId/voice-translation')
+  async translateVoiceMessage(@Request() req, @Param('messageId') messageId: string) {
+    return this.messagesService.translateVoiceMessage(+messageId, req.user.userId);
+  }
+
   @Post('assist')
 async assist(@Body() body: AssistDto) {
   return this.messagesService.assist(body.text, body.action);

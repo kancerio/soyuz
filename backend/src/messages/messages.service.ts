@@ -753,6 +753,31 @@ export class MessagesService {
       mimeType: message.voiceMimeType || 'audio/webm',
     };
   }
+
+  async translateVoiceMessage(messageId: number, userId: number) {
+    const message = await this.messagesRepository.findOne({ where: { id: messageId } });
+    if (!message || message.isDeleted) throw new NotFoundException('Голосовое сообщение не найдено');
+    if (!message.voiceFileId) throw new BadRequestException('Сообщение не содержит голосовой записи');
+    const { filePath, mimeType } = await this.getVoiceFile(message.voiceFileId, userId);
+    const recipient = await this.usersService.findOne(userId);
+    const targetLanguage = normalizeLanguage(recipient?.preferred_language);
+    if (!targetLanguage) throw new BadRequestException('Укажите язык получателя в профиле');
+    try {
+      const result = await this.translationService.translateVoiceAudio(
+        await fs.promises.readFile(filePath),
+        path.basename(filePath),
+        mimeType,
+        targetLanguage,
+      );
+      return { messageId, ...result };
+    } catch (error: any) {
+      const status = error?.response?.status;
+      if (status === 503) throw new ServiceUnavailableException('Провайдеры распознавания, перевода или озвучки не настроены');
+      if (status === 504 || error?.code === 'ECONNABORTED') throw new GatewayTimeoutException('Превышено время обработки голосового сообщения');
+      if (status === 413 || status === 415 || status === 422) throw new BadRequestException(error?.response?.data?.detail || 'Формат или содержимое аудио не поддерживается');
+      throw new BadGatewayException('Не удалось обработать голосовое сообщение AI-провайдерами');
+    }
+  }
   /**
    * Защищённый метод краткой сводки переписки чата с ограничением числа сообщений (Задача 5)
    */

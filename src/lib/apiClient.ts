@@ -379,6 +379,19 @@ export const apiClient = {
     }>('/messages/transcribe', { method: 'POST', body: formData });
   },
 
+  translateVoiceMessage: (messageId: number) =>
+    request<{
+      messageId: number;
+      transcript: string;
+      translated_text: string;
+      source_language: string;
+      target_language: string;
+      audio_base64: string;
+      audio_mime_type: string;
+      providers: Record<string, string>;
+      mock: boolean;
+    }>(`/messages/${messageId}/voice-translation`, { method: 'POST' }),
+
   sendVoiceMessage: async (
     chatId: number,
     file: Blob,

@@ -1,8 +1,12 @@
 import asyncio
+import base64
+import io
 import json
 import logging
 import os
 import re
+import zipfile
+import xml.etree.ElementTree as ET
 from time import perf_counter
 from typing import Any, Literal, Optional
 from urllib.parse import urlsplit
@@ -21,6 +25,7 @@ from .llm_provider import (
     LLMProviderError,
     LLMProviderTimeout,
     OpenAICompatibleSTTClient,
+    OpenAICompatibleTTSClient,
     ProviderUnavailableError,
     SpeechProviderTimeout,
     openai_compatible_from_env,
@@ -32,6 +37,8 @@ MAX_TEXT_LENGTH = 5_000
 # Keep it large enough for technical/construction notes while staying bounded.
 MAX_CONTEXT_LENGTH = 20_000
 MAX_AUDIO_BYTES = int(os.getenv("MAX_AUDIO_BYTES", str(25 * 1024 * 1024)))
+MAX_DOCUMENT_BYTES = int(os.getenv("MAX_DOCUMENT_BYTES", str(20 * 1024 * 1024)))
+MAX_DOCUMENT_TEXT = int(os.getenv("MAX_DOCUMENT_TEXT", "40000"))
 MAX_SUMMARY_MESSAGES = int(os.getenv("MAX_SUMMARY_MESSAGES", "100"))
 from .languages import SUPPORTED_LANGUAGES
 
@@ -419,6 +426,24 @@ def get_stt_client():
             timeout=float(os.getenv("STT_TIMEOUT_SECONDS", "120")),
         )
     raise ServiceUnavailableError(f"Unsupported STT_PROVIDER: {provider}")
+
+
+def get_tts_client():
+    provider = os.getenv("TTS_PROVIDER", "mock").strip().lower() or "mock"
+    if provider == "mock":
+        return None
+    if provider in {"openai_compatible", "openai"}:
+        model = os.getenv("TTS_MODEL", "tts-1").strip()
+        if not model:
+            raise ServiceUnavailableError("TTS_MODEL is required when TTS_PROVIDER is enabled")
+        return OpenAICompatibleTTSClient(
+            base_url=os.getenv("TTS_BASE_URL", "http://127.0.0.1:9000/v1"),
+            model=model,
+            voice=os.getenv("TTS_VOICE", "alloy"),
+            api_key=os.getenv("TTS_API_KEY", ""),
+            timeout=float(os.getenv("TTS_TIMEOUT_SECONDS", "120")),
+        )
+    raise ServiceUnavailableError(f"Unsupported TTS_PROVIDER: {provider}")
 
 
 def _validation_payload(
@@ -1237,11 +1262,168 @@ async def secretary(req: SecretaryRequest):
 async def document_analysis(
     file: UploadFile = File(...), extract_fields: Optional[str] = Form(None)
 ):
+    filename = os.path.basename(file.filename or "upload")
+    suffix = os.path.splitext(filename)[1].lower()
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(status_code=422, detail="File is empty")
+    if len(raw) > MAX_DOCUMENT_BYTES:
+        raise HTTPException(status_code=413, detail=f"File exceeds {MAX_DOCUMENT_BYTES} bytes")
+
+    allowed_images = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}
+    prompt = (
+        "Кратко и простыми словами опиши загруженный файл на русском языке. "
+        "Для изображения опиши только то, что действительно видно. Для документа "
+        "выдели тему и главные факты. Не выдумывай отсутствующие данные. "
+        "Верни только JSON: {\"summary\": \"...\", \"classification\": \"...\", \"fields\": {}}. "
+        "Если пользователь запросил конкретные поля, заполни их в fields; если информации нет, укажи \"не найдено\"."
+    )
+    prompt += f"\nЗапрошенные поля: {extract_fields.strip()[:1000] if extract_fields else 'не заданы'}"
+
+    if suffix in allowed_images:
+        media_type = allowed_images[suffix]
+        if file.content_type and file.content_type.lower() not in {media_type, "application/octet-stream"}:
+            raise HTTPException(status_code=415, detail="Image extension and media type do not match")
+        message_content: Any = [
+            {"type": "text", "text": prompt},
+            {"type": "image_url", "image_url": {"url": f"data:{media_type};base64,{base64.b64encode(raw).decode('ascii')}"}},
+        ]
+    elif suffix == ".txt":
+        try:
+            extracted = raw.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise HTTPException(status_code=422, detail="TXT file must use UTF-8 encoding") from exc
+        message_content = prompt + "\n\nСодержимое файла:\n" + extracted[:MAX_DOCUMENT_TEXT]
+    elif suffix == ".docx":
+        try:
+            with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+                document_part = archive.getinfo("word/document.xml")
+                if document_part.file_size > MAX_DOCUMENT_TEXT * 5:
+                    raise HTTPException(status_code=413, detail="DOCX text part is too large")
+                document_xml = ET.fromstring(archive.read(document_part))
+            extracted = " ".join(node.text or "" for node in document_xml.iter() if node.tag.endswith("}t"))
+        except (zipfile.BadZipFile, KeyError, ET.ParseError) as exc:
+            raise HTTPException(status_code=422, detail="DOCX file is invalid or unreadable") from exc
+        message_content = prompt + "\n\nСодержимое файла:\n" + extracted[:MAX_DOCUMENT_TEXT]
+    elif suffix == ".pdf":
+        try:
+            from pypdf import PdfReader
+            reader = PdfReader(io.BytesIO(raw))
+            if len(reader.pages) > 200:
+                raise HTTPException(status_code=413, detail="PDF has more than 200 pages")
+            page_text = []
+            char_count = 0
+            for page in reader.pages:
+                text = page.extract_text() or ""
+                page_text.append(text[: max(0, MAX_DOCUMENT_TEXT - char_count)])
+                char_count += len(text)
+                if char_count >= MAX_DOCUMENT_TEXT:
+                    break
+            extracted = "\n".join(page_text)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=422, detail="PDF file is invalid or unreadable") from exc
+        if not extracted.strip():
+            raise HTTPException(status_code=422, detail="PDF contains no extractable text; scanned PDFs require OCR")
+        message_content = prompt + "\n\nСодержимое PDF:\n" + extracted[:MAX_DOCUMENT_TEXT]
+    else:
+        raise HTTPException(status_code=415, detail="Supported files: TXT, DOCX, PDF, PNG, JPG, WEBP and GIF")
+
+    client = get_llm_client()
+    if client is None:
+        raise ServiceUnavailableError("Document and image analysis requires AI_PROVIDER=lmstudio or openai_compatible")
+    try:
+        output = await client.complete(
+            [{"role": "system", "content": "Ты помощник для краткого анализа пользовательских файлов."}, {"role": "user", "content": message_content}],
+            temperature=0.1,
+        )
+    except ProviderUnavailableError as exc:
+        raise ServiceUnavailableError(str(exc)) from exc
+    except LLMProviderTimeout as exc:
+        raise HTTPException(status_code=504, detail=str(exc)) from exc
+    except LLMProviderError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    try:
+        payload = _parse_json_object(output, "document analysis")
+    except LLMProviderError:
+        payload = {"summary": output, "classification": "", "fields": {}}
+    fields = payload.get("fields")
     return {
-        "filename": file.filename,
-        "summary": "Это тестовый анализ документа. Извлечены ключевые слова.",
-        "fields": {"реквизиты": "123-456", "суть": "пример документа"},
-        "classification": "договор",
+        "filename": filename,
+        "summary": str(payload.get("summary") or output).strip(),
+        "classification": str(payload.get("classification") or "").strip(),
+        "fields": {str(key): str(value) for key, value in fields.items()} if isinstance(fields, dict) else {},
+        "provider": ai_provider_name(),
+        "mock": False,
+    }
+
+
+@app.post("/voice-translate")
+async def voice_translate(
+    audio: UploadFile = File(...),
+    source_language: str = Form("auto"),
+    target_language: str = Form(...),
+):
+    try:
+        source_language = _clean_language(source_language, "source_language", allow_auto=True)
+        target_language = _clean_language(target_language, "target_language")
+    except (TypeError, ValueError, PydanticCustomError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    filename = os.path.basename(audio.filename or "voice.webm")
+    content_type = (audio.content_type or "application/octet-stream").lower()
+    if content_type not in SUPPORTED_AUDIO_TYPES and os.path.splitext(filename)[1].lower() not in SUPPORTED_AUDIO_EXTENSIONS:
+        raise HTTPException(status_code=415, detail="Unsupported audio format")
+    audio_bytes = await audio.read()
+    if not audio_bytes:
+        raise HTTPException(status_code=422, detail="Audio is empty")
+    if len(audio_bytes) > MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=413, detail=f"Audio exceeds {MAX_AUDIO_BYTES} bytes")
+
+    stt_client = get_stt_client()
+    llm_client = get_llm_client()
+    tts_client = get_tts_client()
+    if stt_client is None or llm_client is None or tts_client is None:
+        raise ServiceUnavailableError("Voice translation requires live STT, AI and TTS providers; configure STT_PROVIDER, AI_PROVIDER and TTS_PROVIDER")
+    try:
+        transcript, detected_language = await stt_client.transcribe(
+            audio=audio_bytes, filename=filename, content_type=content_type,
+            language=source_language, return_details=True,
+        )
+        if detected_language:
+            detected_code = detected_language.strip().lower()
+            if detected_code not in SUPPORTED_LANGUAGES:
+                detected_code = next(
+                    (code for code, language_name in _LANGUAGE_NAMES.items() if language_name.casefold() == detected_code),
+                    source_language,
+                )
+            if detected_code in SUPPORTED_LANGUAGES:
+                source_language = detected_code
+        source_name = _LANGUAGE_NAMES.get(source_language, "the detected source language")
+        target_name = _LANGUAGE_NAMES[target_language]
+        translated = await llm_client.complete(
+            [{"role": "system", "content": f"Translate the following spoken transcript from {source_name} into {target_name}. Preserve meaning and names. Return only the translated text."}, {"role": "user", "content": transcript}],
+            temperature=0.1,
+        )
+        audio_output, audio_mime = await tts_client.synthesize(translated)
+    except ProviderUnavailableError as exc:
+        raise ServiceUnavailableError(str(exc)) from exc
+    except SpeechProviderTimeout as exc:
+        raise HTTPException(status_code=504, detail=str(exc)) from exc
+    except LLMProviderTimeout as exc:
+        raise HTTPException(status_code=504, detail=str(exc)) from exc
+    except LLMProviderError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {
+        "transcript": transcript,
+        "translated_text": translated,
+        "source_language": source_language,
+        "target_language": target_language,
+        "audio_base64": base64.b64encode(audio_output).decode("ascii"),
+        "audio_mime_type": audio_mime,
+        "providers": {"stt": os.getenv("STT_PROVIDER", "mock"), "translation": ai_provider_name(), "tts": os.getenv("TTS_PROVIDER", "mock")},
+        "mock": False,
     }
 
 

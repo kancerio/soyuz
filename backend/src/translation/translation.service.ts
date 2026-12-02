@@ -343,6 +343,28 @@ export class TranslationService {
     };
   }
 
+  async translateVoiceAudio(fileBuffer: Buffer, filename: string, mimeType: string, targetLanguage: string) {
+    const formData = new FormData();
+    formData.append('audio', new Blob([new Uint8Array(fileBuffer)], { type: mimeType }), filename);
+    formData.append('source_language', 'auto');
+    formData.append('target_language', targetLanguage);
+    const response = await firstValueFrom(
+      this.httpService.post(`${this.aiBaseUrl}/voice-translate`, formData, {
+        timeout: this.sttTimeoutMs * 3,
+      }),
+    );
+    return response.data as {
+      transcript: string;
+      translated_text: string;
+      source_language: string;
+      target_language: string;
+      audio_base64: string;
+      audio_mime_type: string;
+      providers: Record<string, string>;
+      mock: boolean;
+    };
+  }
+
   /**
    * Поиск строительных терминов через AI /construction-terms.
    * Диапазоны start/end — UTF-16 смещения, пробрасываются клиенту без переименования.

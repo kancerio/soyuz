@@ -87,6 +87,15 @@ export default function ChatWindow({ chatId }: ChatWindowProps) {
   const [membersModalKey, setMembersModalKey] = useState(0);
   const [rewrite, setRewrite] = useState<RewriteState>({ status: 'idle' });
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [voiceTranslations, setVoiceTranslations] = useState<Record<number, {
+    transcript: string;
+    translatedText: string;
+    audioUrl: string;
+    targetLanguage: string;
+  }>>({});
+  const [voiceTranslationBusy, setVoiceTranslationBusy] = useState<number | null>(null);
+  const [voiceTranslationErrors, setVoiceTranslationErrors] = useState<Record<number, string>>({});
+  const voiceTranslationUrls = useRef<string[]>([]);
 
   // Панели
   const [showAITools, setShowAITools] = useState(false);
@@ -97,6 +106,42 @@ export default function ChatWindow({ chatId }: ChatWindowProps) {
   // Язык интерфейса текущего пользователя: он же язык его сообщений
   // и язык, на который он получает переводы
   const myLanguage = (user?.language || 'ru').toLowerCase();
+
+  useEffect(() => () => {
+    voiceTranslationUrls.current.forEach((audioUrl) => URL.revokeObjectURL(audioUrl));
+  }, []);
+
+  const handleVoiceTranslation = async (messageId: number) => {
+    setVoiceTranslationBusy(messageId);
+    setVoiceTranslationErrors((current) => ({ ...current, [messageId]: '' }));
+    try {
+      const response = await apiClient.translateVoiceMessage(messageId);
+      const binary = atob(response.audio_base64);
+      const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+      const audioUrl = URL.createObjectURL(new Blob([bytes], { type: response.audio_mime_type || 'audio/mpeg' }));
+      voiceTranslationUrls.current.push(audioUrl);
+      setVoiceTranslations((current) => {
+        const previous = current[messageId];
+        if (previous) URL.revokeObjectURL(previous.audioUrl);
+        return {
+          ...current,
+          [messageId]: {
+            transcript: response.transcript,
+            translatedText: response.translated_text,
+            audioUrl,
+            targetLanguage: response.target_language.toUpperCase(),
+          },
+        };
+      });
+    } catch (error) {
+      setVoiceTranslationErrors((current) => ({
+        ...current,
+        [messageId]: error instanceof Error ? error.message : 'Не удалось перевести голосовое сообщение',
+      }));
+    } finally {
+      setVoiceTranslationBusy(null);
+    }
+  };
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -1013,6 +1058,31 @@ export default function ChatWindow({ chatId }: ChatWindowProps) {
                         durationMs={msg.voiceMetadata?.durationMs}
                         isOwn={isOwn}
                       />
+
+                      {!isOwn && msg.voiceFileId && msg.uploadStatus !== 'uploading' && (
+                        <div className="space-y-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => void handleVoiceTranslation(msg.id)}
+                            disabled={voiceTranslationBusy === msg.id}
+                            className="rounded-lg bg-blue-600/15 px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-600/25 disabled:opacity-60 dark:text-blue-200"
+                          >
+                            {voiceTranslationBusy === msg.id
+                              ? 'Переводим и озвучиваем…'
+                              : `Перевести и озвучить (${myLanguage.toUpperCase()})`}
+                          </button>
+                          {voiceTranslationErrors[msg.id] && (
+                            <p className="text-xs text-red-600 dark:text-red-300">{voiceTranslationErrors[msg.id]}</p>
+                          )}
+                          {voiceTranslations[msg.id] && (
+                            <div className="space-y-2 rounded-lg bg-black/5 p-2 text-xs dark:bg-white/5">
+                              <p><span className="font-semibold">Распознано:</span> {voiceTranslations[msg.id].transcript}</p>
+                              <p><span className="font-semibold">Перевод ({voiceTranslations[msg.id].targetLanguage}):</span> {voiceTranslations[msg.id].translatedText}</p>
+                              <AudioPlayer src={voiceTranslations[msg.id].audioUrl} isOwn={isOwn} />
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       {msg.uploadStatus === 'uploading' && (
                         <div className="flex items-center justify-between text-xs opacity-80 pt-1">

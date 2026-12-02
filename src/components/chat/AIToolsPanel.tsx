@@ -113,7 +113,10 @@ export default function AIToolsPanel({
         title: `${t('ai_result_doc_title')}: ${file.name}`,
         body: response.summary,
         details: response.fields
-          ? Object.entries(response.fields).map(([k, v]) => `${k}: ${v}`)
+          ? [
+              ...(response.classification ? [`Тип файла: ${response.classification}`] : []),
+              ...Object.entries(response.fields).map(([k, v]) => `${k}: ${v}`),
+            ]
           : undefined,
       };
     });
@@ -202,7 +205,7 @@ export default function AIToolsPanel({
         <input
           ref={documentInputRef}
           type="file"
-          accept=".pdf,.doc,.docx,.txt"
+          accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp,.gif"
           className="hidden"
           onChange={handleDocument}
         />

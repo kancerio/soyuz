@@ -48,7 +48,7 @@ class OpenAICompatibleClient:
 
     async def complete(
         self,
-        messages: Sequence[Mapping[str, str]],
+        messages: Sequence[Mapping[str, Any]],
         *,
         json_mode: bool = False,
         temperature: float = 0.2,
@@ -157,13 +157,18 @@ class OpenAICompatibleSTTClient:
         filename: str,
         content_type: str,
         language: str,
-    ) -> str:
+        return_details: bool = False,
+    ) -> str | tuple[str, str | None]:
         headers = {}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
 
         files = {"file": (filename, audio, content_type)}
-        data = {"model": self.model, "language": language}
+        data = {"model": self.model}
+        if return_details:
+            data["response_format"] = "verbose_json"
+        if language and language != "auto":
+            data["language"] = language
 
         try:
             async with httpx.AsyncClient(
@@ -195,13 +200,54 @@ class OpenAICompatibleSTTClient:
         try:
             payload = response.json()
             transcript = payload["text"]
+            detected_language = payload.get("language")
         except (ValueError, KeyError, TypeError) as exc:
             raise LLMProviderError(
                 "Speech provider returned an invalid transcript"
             ) from exc
         if not isinstance(transcript, str) or not transcript.strip():
             raise LLMProviderError("Speech provider returned an empty transcript")
+        if return_details:
+            return transcript.strip(), detected_language if isinstance(detected_language, str) else None
         return transcript.strip()
+
+
+class OpenAICompatibleTTSClient:
+    """Call an OpenAI-compatible text-to-speech endpoint."""
+
+    def __init__(self, *, base_url: str, model: str, voice: str, api_key: str = "", timeout: float = 120.0) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.voice = voice
+        self.api_key = api_key
+        self.timeout = timeout
+
+    async def synthesize(self, text: str, *, response_format: str = "mp3") -> tuple[bytes, str]:
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                response = await client.post(
+                    f"{self.base_url}/audio/speech",
+                    headers=headers,
+                    json={"model": self.model, "input": text, "voice": self.voice, "response_format": response_format},
+                )
+        except httpx.TimeoutException as exc:
+            raise SpeechProviderTimeout("TTS provider timed out") from exc
+        except httpx.ConnectError as exc:
+            raise ProviderUnavailableError("TTS provider is unavailable") from exc
+        except httpx.HTTPError as exc:
+            raise LLMProviderError(f"TTS provider request failed: {exc}") from exc
+        if response.status_code == 503:
+            raise ProviderUnavailableError("TTS provider returned HTTP 503")
+        if response.status_code == 504:
+            raise SpeechProviderTimeout("TTS provider timed out")
+        if response.is_error:
+            raise LLMProviderError(f"TTS provider returned HTTP {response.status_code}")
+        if not response.content:
+            raise LLMProviderError("TTS provider returned empty audio")
+        return response.content, response.headers.get("content-type", "audio/mpeg")
 
 
 def openai_compatible_from_env() -> OpenAICompatibleClient:
